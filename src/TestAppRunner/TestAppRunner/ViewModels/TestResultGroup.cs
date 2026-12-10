@@ -17,6 +17,7 @@ using Microsoft.VisualStudio.TestPlatform.ObjectModel;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using Microsoft.Maui.ApplicationModel;
 #if MAUI
 using Microsoft.Maui.Controls;
 #else
@@ -53,7 +54,7 @@ namespace TestAppRunner.ViewModels
 
         public void OnPropertyChanged(params string[] propertyNames)
         {
-            Device.BeginInvokeOnMainThread(() =>
+            MainThread.BeginInvokeOnMainThread(() =>
             {
                 try
                 {

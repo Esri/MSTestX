@@ -55,11 +55,12 @@
 
                     <Label Text="Messages:" FontAttributes="Bold" FontSize="18" IsVisible="{Binding HasMessages}" TextColor="{DynamicResource foregroundColor}" />
                     <Editor Text="{Binding Messages}"
+                            IsVisible="{Binding HasMessages}"
                             IsReadOnly="True"
                             IsSpellCheckEnabled="False"
                             AutoSize="TextChanges"
+                            FontFamily="Courier"
                             Margin="0"
-                            IsVisible="{Binding HasMessages}"
                             BackgroundColor="{DynamicResource backgroundColor}"
                             TextColor="{DynamicResource foregroundColor}" />
 
@@ -67,15 +68,15 @@
                     <Label Text="{Binding Result.ErrorMessage}" LineBreakMode="WordWrap" IsVisible="{Binding HasError}" TextColor="{DynamicResource foregroundColor}" />
 
                     <Label Text="StackTrace:" FontAttributes="Bold" FontSize="18" IsVisible="{Binding HasStacktrace}" TextColor="{DynamicResource foregroundColor}" Margin="0,20,0,0" />
-                    <ScrollView Orientation="Horizontal" HorizontalOptions="Fill" Margin="-20,0" IsVisible="{Binding HasStacktrace}" >
-                        <Editor Text="{Binding Result.ErrorStackTrace}"
-                                IsReadOnly="True" 
-                                IsSpellCheckEnabled="False" 
-                                AutoSize="TextChanges"
-                                Margin="0" 
-                                BackgroundColor="{DynamicResource backgroundColor}" 
-                                TextColor="{DynamicResource foregroundColor}" />
-                    </ScrollView>
+                    <Editor Text="{Binding Result.ErrorStackTrace}"
+                            IsVisible="{Binding HasStacktrace}"
+                            IsReadOnly="True" 
+                            IsSpellCheckEnabled="False" 
+                            AutoSize="TextChanges"
+                            FontFamily="Courier"
+                            Margin="0" 
+                            BackgroundColor="{DynamicResource backgroundColor}" 
+                            TextColor="{DynamicResource foregroundColor}" />
 
                     <CollectionView ItemsSource="{Binding ChildResults}"
                               IsVisible="{Binding ChildResults, Converter={StaticResource nullToFalseConverter}}"
