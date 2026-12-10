@@ -13,6 +13,7 @@
     <Color x:Key="failedColor">#FFFF0000</Color>
     <Color x:Key="skippedColor">#FFFFA500</Color>
     <Color x:Key="timeoutColor">#FFF45000</Color>
+    <Color x:Key="overlayColor">#80FFFFFF</Color>
     <Style x:Key="backgroundStyle" TargetType="VisualElement">
         <Setter Property="BackgroundColor" Value="{DynamicResource backgroundColor}" />
     </Style>
