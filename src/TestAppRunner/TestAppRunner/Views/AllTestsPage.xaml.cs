@@ -69,42 +69,6 @@ namespace TestAppRunner.Views
             });
         }
 
-        private async void Button_Clicked(object sender, EventArgs e)
-        {
-            if (TestRunnerVM.Instance.IsBusy)
-                TestRunnerVM.Instance.Cancel();
-            else
-            {
-                try
-                {
-                    await TestRunnerVM.Instance.Run();
-                }
-                catch (Exception ex)
-                {
-                    Logger.Log($"Run command failed: {ex}");
-                }
-            }
-        }
-
-        private async void RunUntilFailureButton_Clicked(object sender, EventArgs e)
-        {
-            if (TestRunnerVM.Instance.IsBusy)
-            {
-                TestRunnerVM.Instance.Cancel();
-                return;
-            }
-
-            try
-            {
-                await TestRunnerVM.Instance.RunUntilFailure(TestRunnerVM.Instance.Tests.Select(t => t.Test));
-            }
-            catch (Exception ex)
-            {
-                Logger.Log($"Run-until-failure command failed: {ex}");
-            }
-        }
-
-
         private async void list_SelectionChanged(object sender, SelectionChangedEventArgs args)
         {
             var item = args.CurrentSelection?.FirstOrDefault() as TestResultGroup;

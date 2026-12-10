@@ -45,49 +45,9 @@ namespace TestAppRunner.Views
             list.ItemsSource = new List<TestResultGroup>(tests.GroupBy(t => t.ClassName).Select((g, t) => new TestResultGroup(g.Key.StartsWith(tests.Group + ".") ? g.Key.Substring(tests.Group.Length + 1) : g.Key, g)).OrderBy(g=>g.Group));
             currentTestView.BindingContext = TestRunnerVM.Instance;
             loopIterationLabel.BindingContext = TestRunnerVM.Instance;
-            startStopButton.BindingContext = TestRunnerVM.Instance;
-            runUntilFailureButton.BindingContext = TestRunnerVM.Instance;
+            runActionContentView.BindingContext = TestRunnerVM.Instance;
+            runActionContentView.Tests = tests;
             this.BindingContext = tests;
-        }
-
-        private async void Button_Clicked(object sender, EventArgs e)
-        {
-            if (TestRunnerVM.Instance.IsBusy)
-            {
-                TestRunnerVM.Instance.Cancel();
-            }
-            else
-            {
-                try
-                {
-                    await TestRunnerVM.Instance.Run(tests.Select(t => t.Test));
-                }
-                catch (Exception ex)
-                {
-                    Logger.Log($"Run command failed: {ex}");
-                    await DisplayAlertAsync("Test Run Error", ex.Message, "OK");
-                }
-            }
-        }
-
-        private async void RunUntilFailureButton_Clicked(object sender, EventArgs e)
-        {
-            if (TestRunnerVM.Instance.IsBusy)
-            {
-                TestRunnerVM.Instance.Cancel();
-            }
-            else
-            {
-                try
-                {
-                    await TestRunnerVM.Instance.RunUntilFailure(tests.Select(t => t.Test));
-                }
-                catch (Exception ex)
-                {
-                    Logger.Log($"Run-until-failure command failed: {ex}");
-                    await DisplayAlertAsync("Test Run Error", ex.Message, "OK");
-                }
-            }
         }
 
         private async void list_ItemSelected(object sender, SelectionChangedEventArgs args)

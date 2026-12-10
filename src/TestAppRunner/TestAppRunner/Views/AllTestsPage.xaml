@@ -77,10 +77,7 @@
                 </CollectionView.Footer>
             </CollectionView>
 
-            <VerticalStackLayout Grid.Row="3" Spacing="10" Padding="10,0,10,10">
-                <Button Clicked="Button_Clicked" Text="Run tests" x:Name="startStopButton" IsEnabled="{Binding CanRunTests, Mode=OneWay}" />
-                <Button Clicked="RunUntilFailureButton_Clicked" Text="{Binding RunUntilFailureActionText}" x:Name="runUntilFailureButton" IsEnabled="{Binding CanRunUntilFailure, Mode=OneWay}" />
-            </VerticalStackLayout>
+            <local:RunActionContentView Grid.Row="3" Padding="10,0,10,10" ShowAlertOnError="False"/>
 
             <Border x:Name="ErrorPanel" Grid.RowSpan="4" HorizontalOptions="Center" VerticalOptions="Fill"
                   IsVisible="False" Stroke="{DynamicResource foregroundColor}" BackgroundColor="{DynamicResource backgroundColor}">

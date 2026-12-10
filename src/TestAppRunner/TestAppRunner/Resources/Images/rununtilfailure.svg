@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" height="32" width="32" viewBox="0 0 32 32">
+  <g>
+    <!-- Red triangle (behind, shifted ~70% left) -->
+    <path id="path2" transform="rotate(0,16,16) translate(-2.2,0) scale(1,1)" fill="#FF0000"
+      d="M0,0L25.194,16 0,32z" />
+    <!-- Green triangle (on top) -->
+    <path id="path1" transform="rotate(0,16,16) translate(12.40299987792969,0) scale(1,1)"
+      fill="#0FA600" d="M0,0L25.194,16 0,32z" />
+  </g>
+</svg>
