@@ -1,0 +1,62 @@
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:TestAppRunner.Views"
+             x:Class="TestAppRunner.Views.TestContentView">
+    <Grid Padding="20,0" HeightRequest="60">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition/>
+            <ColumnDefinition/>
+            <ColumnDefinition/>
+            <ColumnDefinition/>
+            <ColumnDefinition/>
+            <ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+
+        <Label Grid.ColumnSpan="6" Text="{Binding Group}" FontAttributes="Bold" LineBreakMode="MiddleTruncation"
+            TextColor="{Binding Outcome, Mode=OneWay, Converter={StaticResource outcomeConverter}}" />
+
+        <Label Grid.Row="1">
+            <Label.FormattedText>
+                <FormattedString>
+                    <Span Text="✔ "/>
+                    <Span Text="{Binding PassedTests}" TextColor="{DynamicResource successColor}" />
+                </FormattedString>
+            </Label.FormattedText>
+        </Label>
+
+        <Label Grid.Row="1" Grid.Column="1">
+            <Label.FormattedText>
+                <FormattedString>
+                    <Span Text="⛔ " />
+                    <Span Text="{Binding FailedTests}" TextColor="{DynamicResource failedColor}" />
+                </FormattedString>
+            </Label.FormattedText>
+        </Label>
+
+        <Label Grid.Row="1" Grid.Column="2">
+            <Label.FormattedText>
+                <FormattedString>
+                    <Span Text="⚠ " />
+                    <Span Text="{Binding SkippedTests}" TextColor="{DynamicResource skippedColor}" />
+                </FormattedString>
+            </Label.FormattedText>
+        </Label>
+
+        <Label Grid.Row="1" Grid.Column="3">
+            <Label.FormattedText>
+                <FormattedString>
+                    <Span Text="🔷 " />
+                    <Span Text="{Binding NotRunTests}" TextColor="{DynamicResource notExecutedColor}" />
+                </FormattedString>
+            </Label.FormattedText>
+        </Label>
+
+        <Label Grid.Row="1" Grid.Column="4" Text="{Binding Percentage, StringFormat='{0}%'}" TextColor="{DynamicResource foregroundColor}" />
+
+        <ActivityIndicator Grid.Row="1" Grid.Column="5" IsRunning="{Binding IsInProgress}" HeightRequest="15" WidthRequest="15" Color="{DynamicResource accentColor}" />
+    </Grid>
+</ContentView>
