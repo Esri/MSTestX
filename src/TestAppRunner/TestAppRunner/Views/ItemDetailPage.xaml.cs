@@ -1,4 +1,4 @@
-﻿// Copyright 2026 Esri
+// Copyright 2026 Esri
 // 
 // Licensed under the Apache License Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -61,7 +61,7 @@ namespace TestAppRunner.Views
                 catch (Exception ex)
                 {
                     Logger.Log($"Run command failed: {ex}");
-                    await DisplayAlert("Test Run Error", ex.Message, "OK");
+                    await DisplayAlertAsync("Test Run Error", ex.Message, "OK");
                 }
             }
         }
@@ -81,7 +81,7 @@ namespace TestAppRunner.Views
                 catch (Exception ex)
                 {
                     Logger.Log($"Run-until-failure command failed: {ex}");
-                    await DisplayAlert("Test Run Error", ex.Message, "OK");
+                    await DisplayAlertAsync("Test Run Error", ex.Message, "OK");
                 }
             }
         }

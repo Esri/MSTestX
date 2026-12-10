@@ -48,7 +48,7 @@ namespace TestAppRunner.Views
                 catch (Exception ex)
                 {
                     Logger.Log($"Run command failed: {ex}");
-                    await DisplayAlert("Test Run Error", ex.Message, "OK");
+                    await DisplayAlertAsync("Test Run Error", ex.Message, "OK");
                 }
             }
         }
@@ -68,7 +68,7 @@ namespace TestAppRunner.Views
                 catch (Exception ex)
                 {
                     Logger.Log($"Run-until-failure command failed: {ex}");
-                    await DisplayAlert("Test Run Error", ex.Message, "OK");
+                    await DisplayAlertAsync("Test Run Error", ex.Message, "OK");
                 }
             }
         }
