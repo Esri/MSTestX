@@ -22,6 +22,8 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using TestAppRunner.ViewModels;
+using Microsoft.Maui.ApplicationModel.DataTransfer;
+
 #if MAUI
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Xaml;
@@ -37,16 +39,16 @@ namespace TestAppRunner.Views
     /// </summary>
 	[XamlCompilation(XamlCompilationOptions.Compile)]
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-	public partial class ItemDetailPage : ContentPage
-	{
-		internal ItemDetailPage (TestResultVM vm)
-		{
+    public partial class ItemDetailPage : ContentPage
+    {
+        internal ItemDetailPage(TestResultVM vm)
+        {
             this.BindingContext = vm;
             InitializeComponent();
             loopIterationLabel.BindingContext = TestRunnerVM.Instance;
             startStopButton.BindingContext = TestRunnerVM.Instance;
             runUntilFailureButton.BindingContext = TestRunnerVM.Instance;
-		}
+        }
 
         private async void Button_Clicked(object sender, EventArgs e)
         {
@@ -89,7 +91,7 @@ namespace TestAppRunner.Views
             var item = args.CurrentSelection?.FirstOrDefault() as TestResult;
             if (item == null)
                 return;
-            await Navigation.PushAsync(new ItemDetailPage( new TestResultVM(item.TestCase) { Result = item }));
+            await Navigation.PushAsync(new ItemDetailPage(new TestResultVM(item.TestCase) { Result = item }));
 
             // Manually deselect item.
             (sender as CollectionView).SelectedItem = null;
@@ -98,13 +100,71 @@ namespace TestAppRunner.Views
         private async void attachment_Selected(object sender, SelectionChangedEventArgs e)
         {
             var attachment = e.CurrentSelection?.FirstOrDefault() as UriDataAttachment;
-            if(attachment != null)
+            if (attachment != null)
             {
                 await Navigation.PushAsync(new AttachmentPage(attachment));
             }
 
             // Manually deselect item.
             (sender as CollectionView).SelectedItem = null;
+        }
+
+        private async void copyButton_Clicked(object sender, EventArgs e)
+        {
+            if (!(BindingContext is TestResultVM vm))
+                return;
+
+            try
+            {
+                copyButton.IsEnabled = false;
+                StringBuilder sb = new StringBuilder();
+
+                sb.AppendLine("# Test Name\n");
+                sb.AppendLine($"Test: {vm.DisplayName}");
+                sb.AppendLine($"Class: {vm.ClassName}");
+
+                if (vm.Result != null)
+                {
+                    sb.AppendLine($"Outcome: {vm.Result?.Outcome}");
+                    sb.AppendLine($"Duration: {vm.Result?.Duration}\n");
+
+                    if (vm.Result.Messages.Count > 0)
+                    {
+                        sb.AppendLine("# Messsages\n");
+                        foreach (var msg in vm.Result.Messages)
+                            sb.AppendLine(msg.Text.Trim());
+
+                        sb.AppendLine("\n\n");
+                    }
+
+                    if (!String.IsNullOrWhiteSpace(vm.Result.ErrorMessage))
+                    {
+                        sb.AppendLine("# Error Messsage\n");
+                        sb.AppendLine(vm.Result.ErrorMessage);
+                        sb.AppendLine("\n\n");
+                    }
+
+                    if (!String.IsNullOrWhiteSpace(vm.Result.ErrorStackTrace))
+                    {
+                        sb.AppendLine("# Stack Trace\n");
+                        sb.AppendLine(vm.Result.ErrorStackTrace);
+                        sb.AppendLine("\n\n");
+                    }
+                }
+
+                var text = sb.ToString();
+                if (!string.IsNullOrEmpty(text))
+                {
+                    await Clipboard.SetTextAsync(text);
+                }
+            }
+            finally
+            {
+                copyButton.Text = "Copied!";
+                await Task.Delay(1000);
+                copyButton.Text = "Copy";
+                copyButton.IsEnabled = true;
+            }
         }
     }
 
@@ -115,7 +175,7 @@ namespace TestAppRunner.Views
     {
         object IValueConverter.Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            if(value is UriDataAttachment uda)
+            if (value is UriDataAttachment uda)
             {
                 return uda.Uri.OriginalString.Split('\\', '/').LastOrDefault();
             }
