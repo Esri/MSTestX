@@ -32,7 +32,7 @@ namespace TestAppRunner.Views
 
             picker.ItemsSource = new string[] { "Category", "Namespace", "Outcome" };
             picker.SelectedIndex = 1;
-            this.ToolbarItems.Add(new ToolbarItem("...", null, ShowSettingsPanel));
+            this.ToolbarItems.Add(new ToolbarItem("≡", null, ShowSettingsPanel));
             /*
              *                      <Button Text="Run Remaining Tests" Clicked="RunRemaining_Clicked" BackgroundColor="{DynamicResource accentColor}" TextColor="White" CornerRadius="5" Margin="5" Padding="10" />
                             <Button Text="Run Failed Tests" Clicked="RunFailed_Clicked" BackgroundColor="{DynamicResource accentColor}" TextColor="White" CornerRadius="5" Margin="5" Padding="10" />

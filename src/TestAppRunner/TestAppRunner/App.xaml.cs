@@ -48,13 +48,19 @@ namespace MSTestX
 #endif
         {
             InitializeComponent();
-            RunnerApp.Current!.Resources = new Styles.DefaultTheme();
+            ApplyTheme(RequestedTheme);
+            RequestedThemeChanged += (s, e) => Dispatcher.Dispatch(() => ApplyTheme(e.RequestedTheme));
             TestRunnerVM.Instance.HostApp = this;
 #if !MAUI
             TestRunnerVM.Instance.Settings = settings ?? new TestOptions();
             TestRunnerVM.Instance.Initialize();
 #endif            
-            MainPage = new NavigationPage(new AllTestsPage());
+            var navigationPage = new NavigationPage(new AllTestsPage());
+            // Without explicit colors the bar background stays light while the native
+            // title text follows the OS theme, leaving white-on-white titles in dark mode.
+            navigationPage.SetDynamicResource(NavigationPage.BarBackgroundColorProperty, "backgroundColor");
+            navigationPage.SetDynamicResource(NavigationPage.BarTextColorProperty, "foregroundColor");
+            MainPage = navigationPage;
 
 #if MAUI
 #if __ANDROID__
@@ -81,6 +87,19 @@ namespace MSTestX
         }
 #endif
         public IRunSettings? TestRunSettings => TestRunnerVM.Instance.Settings;
+
+        /// <summary>
+        /// Swaps the application resources to the light or dark theme. Pages reference
+        /// theme colors with DynamicResource, so they update without being recreated.
+        /// </summary>
+        private void ApplyTheme(Microsoft.Maui.ApplicationModel.AppTheme theme)
+        {
+            bool isDark = theme == Microsoft.Maui.ApplicationModel.AppTheme.Dark;
+            if (isDark && Resources is Styles.DarkTheme || !isDark && Resources is Styles.DefaultTheme)
+                return;
+            Resources = isDark ? new Styles.DarkTheme() : new Styles.DefaultTheme();
+            AppTheme = isDark ? "dark" : "light";
+        }
 
         /// <summary>
         /// Navigate to a page with a custom set of tests.

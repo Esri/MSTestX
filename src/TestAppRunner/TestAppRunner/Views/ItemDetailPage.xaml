@@ -45,11 +45,12 @@
 
                     <Label Text="Messages:" FontAttributes="Bold" FontSize="18" IsVisible="{Binding HasMessages}" TextColor="{DynamicResource foregroundColor}" />
                     <Editor Text="{Binding Messages}"
-                            IsEnabled="False"
+                            IsReadOnly="True"
                             IsSpellCheckEnabled="False"
                             AutoSize="TextChanges"
                             Margin="0"
                             IsVisible="{Binding HasMessages}"
+                            BackgroundColor="{DynamicResource backgroundColor}"
                             TextColor="{DynamicResource foregroundColor}" />
 
                     <Label Text="
@@ -58,7 +59,7 @@
 
                     <Label Text="StackTrace:" FontAttributes="Bold" FontSize="18" IsVisible="{Binding HasStacktrace}" TextColor="{DynamicResource foregroundColor}" />
                     <ScrollView Orientation="Horizontal" HorizontalOptions="Fill" Margin="-20,0" IsVisible="{Binding HasStacktrace}" >
-                        <Editor Text="{Binding Result.ErrorStackTrace}" IsEnabled="False" IsSpellCheckEnabled="False" HorizontalOptions="FillAndExpand" FontFamily="Courier" FontSize="12" Margin="0" TextColor="{DynamicResource foregroundColor}" />
+                        <Editor Text="{Binding Result.ErrorStackTrace}" IsReadOnly="True" IsSpellCheckEnabled="False" HorizontalOptions="FillAndExpand" FontFamily="Courier" FontSize="12" Margin="0" BackgroundColor="{DynamicResource backgroundColor}" TextColor="{DynamicResource foregroundColor}" />
                     </ScrollView>
 
                     <CollectionView ItemsSource="{Binding ChildResults}"
@@ -83,7 +84,7 @@
                         <CollectionView.ItemTemplate>
                             <DataTemplate>
                                 <Label Text="{Binding Mode=OneTime, Converter={StaticResource attConverter}}"
-                                        FontSize="15" HeightRequest="30"
+                                        FontSize="15" HeightRequest="30" TextColor="{DynamicResource foregroundColor}"
                                         LineBreakMode="MiddleTruncation" VerticalOptions="Center" />
                             </DataTemplate>
                         </CollectionView.ItemTemplate>
