@@ -55,12 +55,12 @@
 
                     <Label Text="Messages:" FontAttributes="Bold" FontSize="18" IsVisible="{Binding HasMessages}" TextColor="{DynamicResource foregroundColor}" />
                     <Editor Text="{Binding Messages}"
-                            IsVisible="{Binding HasMessages}"
                             IsReadOnly="True"
                             IsSpellCheckEnabled="False"
                             AutoSize="TextChanges"
                             FontFamily="Courier"
                             Margin="0"
+                            IsVisible="{Binding HasMessages}"
                             BackgroundColor="{DynamicResource backgroundColor}"
                             TextColor="{DynamicResource foregroundColor}" />
 
