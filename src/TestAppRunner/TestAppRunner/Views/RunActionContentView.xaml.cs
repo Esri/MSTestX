@@ -9,16 +9,27 @@ namespace TestAppRunner.Views;
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public partial class RunActionContentView : ContentView
 {
+    private bool cancelIfBusy = true;
+
     /// <summary>
     /// Gets or sets a value indicating whether a busy operation is canceled.
     /// </summary>
-    public bool CancelIfBusy { get; set; } = true;
+    public bool CancelIfBusy
+    {
+        get => cancelIfBusy;
+        set
+        {
+            cancelIfBusy = value;
+            OnPropertyChanged(nameof(CancelIfBusy));
+        }
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether an alert is displayed when an error occurs.
     /// </summary>
     public bool ShowAlertOnError { get; set; } = true;
-    internal List<TestResultVM> Tests { get; set; }
+    private List<TestResultVM> _tests = new();
+    internal List<TestResultVM> Tests { get => _tests ?? (_tests = new()); set => _tests = value; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="RunActionContentView"/> class.
@@ -31,7 +42,7 @@ public partial class RunActionContentView : ContentView
 
     private void RunActionContentView_Loaded(object sender, EventArgs e)
     {
-        if (this.Tests == null || this.Tests.Count == 0)
+        if (this.Tests.Count == 0)
             return;
 
         if (this.Tests.Count == 1)
@@ -65,7 +76,7 @@ public partial class RunActionContentView : ContentView
         {
 
             // all tests
-            if (Tests == null || Tests.Count == 0)
+            if (Tests.Count == 0)
                 await TestRunnerVM.Instance.Run();
             else
                 await TestRunnerVM.Instance.Run(Tests.Select(t => t.Test));

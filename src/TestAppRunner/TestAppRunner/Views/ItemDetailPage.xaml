@@ -108,7 +108,7 @@
                 </StackLayout>
             </ScrollView>
 
-            <local:RunActionContentView x:Name="runActionContentView" Grid.Row="2" Padding="10,0,10,10" CancelIfBusy="False"/>
+            <local:RunActionContentView x:Name="runActionContentView" Grid.Row="2" Padding="10,0,10,10"/>
         </Grid>
     </ContentPage.Content>
 </ContentPage>
