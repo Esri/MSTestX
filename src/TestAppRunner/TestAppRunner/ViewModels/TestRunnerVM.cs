@@ -200,11 +200,13 @@ namespace TestAppRunner.ViewModels
                     var _ = Run(Settings);
                 }
             }
+
+            Status = $"Tests found: {tests.Count}";
             OnPropertyChanged(nameof(Tests));
             OnPropertyChanged(nameof(GroupedTests));
             OnPropertyChanged(nameof(TestStatus));
             OnPropertyChanged(nameof(NotRunTests));
-            Status = $"{tests.Count} tests found.";
+            OnPropertyChanged(nameof(Percentage));
             OnPropertyChanged(nameof(Status));
             OnPropertyChanged(nameof(IsInitialized));
             OnRunActionStateChanged();

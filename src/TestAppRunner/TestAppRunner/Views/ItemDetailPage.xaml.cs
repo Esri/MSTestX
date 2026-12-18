@@ -1,4 +1,4 @@
-﻿// Copyright 2026 Esri
+// Copyright 2026 Esri
 // 
 // Licensed under the Apache License Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -46,44 +46,8 @@ namespace TestAppRunner.Views
             this.BindingContext = vm;
             InitializeComponent();
             loopIterationLabel.BindingContext = TestRunnerVM.Instance;
-            startStopButton.BindingContext = TestRunnerVM.Instance;
-            runUntilFailureButton.BindingContext = TestRunnerVM.Instance;
-        }
-
-        private async void Button_Clicked(object sender, EventArgs e)
-        {
-            if (!TestRunnerVM.Instance.IsBusy)
-            {
-                try
-                {
-                    await TestRunnerVM.Instance.Run(new[] { ((TestResultVM)BindingContext).Test });
-                }
-                catch (Exception ex)
-                {
-                    Logger.Log($"Run command failed: {ex}");
-                    await DisplayAlert("Test Run Error", ex.Message, "OK");
-                }
-            }
-        }
-
-        private async void RunUntilFailureButton_Clicked(object sender, EventArgs e)
-        {
-            if (TestRunnerVM.Instance.IsBusy)
-            {
-                TestRunnerVM.Instance.Cancel();
-            }
-            else
-            {
-                try
-                {
-                    await TestRunnerVM.Instance.RunUntilFailure(new[] { ((TestResultVM)BindingContext).Test });
-                }
-                catch (Exception ex)
-                {
-                    Logger.Log($"Run-until-failure command failed: {ex}");
-                    await DisplayAlert("Test Run Error", ex.Message, "OK");
-                }
-            }
+            runActionContentView.BindingContext = TestRunnerVM.Instance;
+            runActionContentView.Tests = new List<TestResultVM>() { vm };
         }
 
         private async void list_ItemSelected(object sender, SelectionChangedEventArgs args)

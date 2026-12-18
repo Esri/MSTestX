@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFrameworks Condition="'$(MSTestXTargetFrameworks)' == ''">$(MSTestXMobileTargetFrameworks)</TargetFrameworks>
@@ -10,7 +10,7 @@
     <RootNamespace>MSTestX.UnitTestRunner</RootNamespace>
     <Authors>Morten Nielsen</Authors>
     <Product>MSTestX</Product>
-    <PackageProjectUrl>https://github.com/dotMorten/MSTestX</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/Esri/MSTestX</PackageProjectUrl>
     <Copyright>Copyright 2018-$([System.DateTime]::Now.ToString('yyyy')) Morten Nielsen</Copyright>
     <PackageOutputPath>../../../nupkg</PackageOutputPath>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
@@ -61,6 +61,9 @@
     <Compile Include="..\..\..\vstest\src\Microsoft.TestPlatform.CommunicationUtilities\JsonDataSerializer.cs" Link="CommunicationUtilities\JsonDataSerializer.cs" />
     <Compile Include="..\..\..\vstest\src\Microsoft.TestPlatform.CommunicationUtilities\SocketCommunicationManager.cs" Link="CommunicationUtilities\SocketCommunicationManager.cs" />
     <Compile Include="..\..\..\vstest\src\Microsoft.TestPlatform.CommunicationUtilities\SocketConstants.cs" Link="CommunicationUtilities\SocketConstants.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <MauiImage Include="Resources\Images\*.svg" />
   </ItemGroup>
 
   <ItemGroup>
