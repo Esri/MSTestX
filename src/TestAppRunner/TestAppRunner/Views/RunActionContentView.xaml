@@ -15,11 +15,17 @@
                         <BindingCondition Binding="{Binding CancelIfBusy, Source={x:Reference runActions}}" Value="True" />
                     </MultiTrigger.Conditions>
                     <Setter Property="Text" Value="Stop" />
-                    <Setter Property="ImageSource" Value="{x:Null}" />
+                    <Setter Property="ImageSource" Value="stop.png" />
                     <Setter Property="IsEnabled" Value="True" />
                 </MultiTrigger>
             </Button.Triggers>
         </Button>
-        <Button Clicked="RunUntilFailureButton_Clicked" Margin="8,0" ImageSource="rununtilfailure.png" Text="{Binding RunUntilFailureActionText}" x:Name="runUntilFailureButton" IsEnabled="{Binding CanRunUntilFailure}" />
+        <Button Clicked="RunUntilFailureButton_Clicked" Margin="8,0" ImageSource="rununtilfailure.png" Text="{Binding RunUntilFailureActionText}" x:Name="runUntilFailureButton" IsEnabled="{Binding CanRunUntilFailure}">
+            <Button.Triggers>
+                <Trigger TargetType="Button" Property="Text" Value="Stop">
+                    <Setter Property="ImageSource" Value="stop.png" />
+                </Trigger>
+            </Button.Triggers>
+        </Button>
     </Grid>
 </ContentView>
