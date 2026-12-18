@@ -9,10 +9,20 @@ namespace TestAppRunner.Views;
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public partial class RunActionContentView : ContentView
 {
+    private bool cancelIfBusy = true;
+
     /// <summary>
     /// Gets or sets a value indicating whether a busy operation is canceled.
     /// </summary>
-    public bool CancelIfBusy { get; set; } = true;
+    public bool CancelIfBusy
+    {
+        get => cancelIfBusy;
+        set
+        {
+            cancelIfBusy = value;
+            OnPropertyChanged(nameof(CancelIfBusy));
+        }
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether an alert is displayed when an error occurs.

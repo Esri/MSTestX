@@ -150,6 +150,12 @@ namespace MSTestX
         }
 
         /// <summary>
+        /// Requests cancellation of the active test run, including run until failure.
+        /// A test already executing may finish before the run stops. Does nothing when idle.
+        /// </summary>
+        public void CancelTestRun() => TestRunnerVM.Instance.Cancel();
+
+        /// <summary>
         /// Gets a list of tests discovered
         /// </summary>
         protected IEnumerable<TestCase> TestCases => TestRunnerVM.Instance.Tests.Select(t => t.Test);

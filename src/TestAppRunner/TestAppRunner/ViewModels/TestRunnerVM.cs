@@ -334,6 +334,8 @@ namespace TestAppRunner.ViewModels
 
         public bool CanRunTests => IsInitialized && !IsBusy && !isStopRequested;
 
+        public bool CanStopTests => IsBusy && !IsLoopingUntilFailure && !isStopRequested;
+
         public bool CanRunUntilFailure =>
             IsInitialized &&
             !isStopRequested &&
@@ -343,6 +345,9 @@ namespace TestAppRunner.ViewModels
 
         public void Cancel()
         {
+            if (!IsBusy || isStopRequested)
+                return;
+
             isStopRequested = true;
             showStopAction = false;
             OnRunActionStateChanged();
@@ -355,6 +360,7 @@ namespace TestAppRunner.ViewModels
             OnPropertiesChanged(
                 nameof(IsBusy),
                 nameof(CanRunTests),
+                nameof(CanStopTests),
                 nameof(CanRunUntilFailure),
                 nameof(RunUntilFailureActionText));
         }
@@ -544,9 +550,25 @@ namespace TestAppRunner.ViewModels
         {
             var selectedTests = testCollection.OrderBy(tst => tst.FullyQualifiedName).ToArray();
             LogLifecycle($"run started: selectedTests={selectedTests.Length}");
-            HostApp?.RaiseTestRunStarted(testCollection);
-            var t = tcs = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            isStopRequested = false;
+            using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            tcs = run;
+            try
+            {
+                HostApp?.RaiseTestRunStarted(selectedTests);
+                return await ExecuteTestsAsync(selectedTests, runSettings, run.Token, allowTerminate);
+            }
+            finally
+            {
+                tcs = null;
+                if (!IsLoopingUntilFailure)
+                    isStopRequested = false;
+                OnPropertyChanged(nameof(IsRunning));
+                OnRunActionStateChanged();
+            }
+        }
+
+        private async Task<(IEnumerable<TestResult> Results, bool ExecutionFailed)> ExecuteTestsAsync(TestCase[] selectedTests, IRunSettings runSettings, CancellationToken cancellationToken, bool allowTerminate)
+        {
             var executionFailed = false;
             Status = $"Running tests...";
             OnPropertyChanged(nameof(Status));
@@ -584,22 +606,19 @@ namespace TestAppRunner.ViewModels
                 DeleteProgress(selectedTests);
             DateTime start = DateTime.Now;
             Logger.Log($"STARTING TESTRUN {selectedTests.Length} Tests");
-            var task = testRunner.Run(selectedTests, runSettings, t.Token);
+            var task = testRunner.Run(selectedTests, runSettings, cancellationToken);
             OnPropertyChanged(nameof(IsRunning));
             OnRunActionStateChanged();
             try
             {
                 await task;
-                if (t.IsCancellationRequested)
-                {
-                    Status = $"Test run canceled.";
-                    
-                }
-                else
-                {
-                    Status = $"Test run completed.";
-                }
+                Status = cancellationToken.IsCancellationRequested ? "Test run canceled." : "Test run completed.";
                 LogLifecycle($"run completed: status={Status}");
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                Status = "Test run canceled.";
+                LogLifecycle(Status);
             }
             catch (System.Exception ex)
             {
@@ -634,7 +653,7 @@ namespace TestAppRunner.ViewModels
 #if DEBUG
                     File.Delete(Settings.TrxOutputPath);
 #endif
-                    trxWriter?.OnTestRunComplete(new Microsoft.VisualStudio.TestPlatform.ObjectModel.Client.TestRunCompleteEventArgs(null, false, false, null, null, TimeSpan.Zero));
+                    trxWriter?.OnTestRunComplete(new Microsoft.VisualStudio.TestPlatform.ObjectModel.Client.TestRunCompleteEventArgs(null, cancellationToken.IsCancellationRequested, false, null, null, TimeSpan.Zero));
 #if DEBUG
                     var trx = File.ReadAllText(Settings.TrxOutputPath);
                     System.Diagnostics.Debug.WriteLine(trx);
@@ -657,9 +676,6 @@ namespace TestAppRunner.ViewModels
             if (Settings.ProgressLogPath != null) DiagnosticsInfo += $"\nLog: {Settings.ProgressLogPath}";
             if (Settings.TrxOutputPath != null) DiagnosticsInfo += $"\nTRX Report: {Settings.TrxOutputPath}";
             OnPropertyChanged(nameof(DiagnosticsInfo));
-            isStopRequested = false;
-            OnPropertyChanged(nameof(IsRunning));
-            OnRunActionStateChanged();
             OnPropertyChanged(nameof(Status));
             HostApp?.RaiseTestRunCompleted(results);
 
@@ -669,8 +685,6 @@ namespace TestAppRunner.ViewModels
                 LogLifecycle("terminating after direct run completion");
                 Terminate();
             }
-            tcs.Dispose();
-            tcs = null;
             return (results, executionFailed);
         }
 
