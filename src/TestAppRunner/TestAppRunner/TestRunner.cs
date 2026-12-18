@@ -51,12 +51,11 @@ namespace TestAppRunner
         {
             if (IsRunning)
                 throw new InvalidOperationException("Test run already running");
-            token = new TestRunCancellationToken();
+            var currentToken = token = new TestRunCancellationToken();
             if (cancellationToken.CanBeCanceled)
-                cancellationToken.Register(() => token.Cancel());
+                cancellationToken.Register(() => currentToken.Cancel());
             settings = runSettings;
             MSTestSettings.PopulateSettings(this);
-            var currentToken = token;
             return System.Threading.Tasks.Task.Run(() => {
                 try
                 {
