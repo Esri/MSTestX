@@ -203,6 +203,9 @@ public class TestContextImplementation : TestContext, ITestContext
         }
     }
 
+    public override void DisplayMessage(MessageLevel messageLevel, string message)
+        => WriteLine($"[{messageLevel}] {message}");
+
     /// <summary>
     /// When overridden in a derived class, used to write trace messages while the
     ///     test is running.

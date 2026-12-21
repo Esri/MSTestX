@@ -893,4 +893,9 @@ public class TestMethodInfo : ITestMethod
         RunTestCleanupMethod(timeoutResult);
         return timeoutResult;
     }
+
+    public Task<TestResult> InvokeAsync(object[]? arguments)
+    {
+        return Task.FromResult(Invoke(arguments));
+    }
 }

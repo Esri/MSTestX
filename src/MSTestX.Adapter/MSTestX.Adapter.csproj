@@ -25,10 +25,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <Target Name="RemoveConflictingMSTestUsing" BeforeTargets="GenerateGlobalUsings">
+    <ItemGroup>
+      <Using Remove="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.TestPlatform.ObjectModel" Version="17.11.0" />
     <PackageReference Include="Microsoft.TestPlatform.AdapterUtilities" Version="17.11.0" />
-    <PackageReference Include="MSTest.TestFramework" Version="3.6.0" PrivateAssets="Analyzers" />
+    <PackageReference Include="MSTest.TestFramework" Version="3.11.1" PrivateAssets="Analyzers" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="1.0.0" PrivateAssets="All" />
     <PackageReference Include="System.Diagnostics.TextWriterTraceListener" Version="4.3.0" />
     <PackageReference Include="Microsoft.Testing.Platform" Version="1.4.0" />
