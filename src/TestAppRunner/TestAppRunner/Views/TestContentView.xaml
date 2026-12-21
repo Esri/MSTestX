@@ -1,8 +1,11 @@
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:TestAppRunner.Views"
-             x:Class="TestAppRunner.Views.TestContentView">
-    <Grid Padding="20,0" HeightRequest="60">
+             x:Class="TestAppRunner.Views.TestContentView" HeightRequest="60">
+    <ContentView.Resources>
+        <local:Outcome2Converter x:Key="outcomeConverter" />
+    </ContentView.Resources>
+    <Grid Padding="20,0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition/>
