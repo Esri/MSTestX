@@ -12,7 +12,5 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#if NET5_0_OR_GREATER
-global using Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter2;
-global using Microsoft.VisualStudio.TestPlatform.MSTestAdapter.PlatformServices.Utilities;
-#endif
+global using Microsoft.VisualStudio.TestPlatform.MSTestAdapter.PlatformServices;
+global using static Microsoft.VisualStudio.TestPlatform.MSTestAdapter.PlatformServices.TestContextLabels;
