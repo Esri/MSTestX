@@ -20,9 +20,14 @@
     <GeneratePackageOnBuild Condition="'$(Configuration)'=='Release'">true</GeneratePackageOnBuild>
     <PackageOutputPath>./../../nupkg</PackageOutputPath>
     <Description>The cross-platform adapter to discover and execute MSTest Framework based tests. This is a .NET Standard 2.0 compilation of the MSTest.TestAdapter for reusing the test adapter on other platforms, like Xamarin Android and iOS.</Description>
-    <LangVersion>12</LangVersion>
+    <LangVersion>preview</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <PolyGuard>true</PolyGuard>
+    <!-- MSTestExecutor throws on startup if this doesn't exactly match MSTest.TestFramework's, including the commit hash. It skips the check if there is none -->
+    <GenerateAssemblyInformationalVersionAttribute>false</GenerateAssemblyInformationalVersionAttribute>
+    <!-- MSTESTEXP/MSTESTOBS: The adapter implements the experimental and obsolete MSTest APIs -->
+    <NoWarn>$(NoWarn);MSTESTEXP;MSTESTOBS</NoWarn>
   </PropertyGroup>
 
   <Target Name="RemoveConflictingMSTestUsing" BeforeTargets="GenerateGlobalUsings">
@@ -32,109 +37,79 @@
   </Target>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.TestPlatform.ObjectModel" Version="17.11.0" />
-    <PackageReference Include="Microsoft.TestPlatform.AdapterUtilities" Version="17.11.0" />
+    <PackageReference Include="Microsoft.TestPlatform.ObjectModel" Version="17.13.0" />
+    <PackageReference Include="Microsoft.TestPlatform.AdapterUtilities" Version="17.13.0" />
     <PackageReference Include="MSTest.TestFramework" Version="3.11.1" PrivateAssets="Analyzers" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="1.0.0" PrivateAssets="All" />
     <PackageReference Include="System.Diagnostics.TextWriterTraceListener" Version="4.3.0" />
-    <PackageReference Include="Microsoft.Testing.Platform" Version="1.4.0" />
-    <PackageReference Include="Microsoft.Testing.Extensions.VSTestBridge" Version="1.4.0" />
+    <PackageReference Include="Microsoft.Testing.Platform" Version="1.9.1" />
+    <PackageReference Include="Microsoft.Testing.Extensions.VSTestBridge" Version="1.9.1" />
+    <PackageReference Include="Polyfill" Version="9.0.0-beta.14" PrivateAssets="All" />
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\testfx\src\Adapter\MSTest.TestAdapter\**\*.cs">
+    <!-- As of MSTest 3.11, MSTest.TestAdapter only holds the VSTest and Microsoft.Testing.Platform entry points. The engine lives in MSTestAdapter.PlatformServices. -->
+    <Compile Include="..\..\testfx\src\Adapter\MSTest.TestAdapter\**\*.cs" Exclude="..\..\testfx\src\Adapter\MSTest.TestAdapter\obj\**\*.cs;..\..\testfx\src\Adapter\MSTest.TestAdapter\bin\**\*.cs">
       <Link>%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Remove="..\..\testfx\src\Adapter\MSTest.TestAdapter\Discovery\AssemblyEnumerator.cs" />
-    <Compile Remove="..\..\testfx\src\Adapter\MSTest.TestAdapter\Execution\TestContextImpl.cs" />
-    <Compile Remove="..\..\testfx\src\Adapter\MSTest.TestAdapter\Execution\TestMethodInfo.cs" />
-    <Compile Remove="..\..\testfx\src\Adapter\MSTest.TestAdapter\Execution\TimeoutInfo.cs" />
-    <Compile Remove="..\..\testfx\src\Adapter\MSTest.TestAdapter\GlobalAssemblyInfo.cs" />
     <Compile Remove="..\..\testfx\src\Adapter\MSTest.TestAdapter\Properties\AssemblyInfo.cs" />
-    <Compile Remove="..\..\testfx\src\Adapter\MSTest.TestAdapter\obj\**\*.cs" />
 
-    <Compile Include="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Interfaces\**\*.cs">
-      <Link>PlatformServices\Interfaces\%(RecursiveDir)%(Filename)%(Extension)</Link>
-    </Compile>
-    <Compile Include="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Services\*.cs">
-      <Link>PlatformServices\Services\%(RecursiveDir)%(Filename)%(Extension)</Link>
-    </Compile>
-    <Compile Include="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Constants.cs">
+    <Compile Include="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\**\*.cs" Exclude="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\obj\**\*.cs;..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\bin\**\*.cs">
       <Link>PlatformServices\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\RecursiveDirectoryPath.cs">
-      <Link>PlatformServices\%(RecursiveDir)%(Filename)%(Extension)</Link>
-    </Compile>
-    <Compile Include="..\..\testfx\src\TestFramework\TestFramework\Internal\*.cs">
-      <Link>TestFramework\Internal\%(Filename)%(Extension)</Link>
-    </Compile>
-    <Compile Include="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Utilities\*.cs">
-      <Link>PlatformServices\Utilities\%(RecursiveDir)%(Filename)%(Extension)</Link>
-    </Compile>
-    <Compile Include="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\AssemblyResolver.cs">
-      <Link>PlatformServices\%(RecursiveDir)%(Filename)%(Extension)</Link>
-    </Compile>
-    <Compile Include="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Resources\Resource.Designer.cs" />
-
-    <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\GlobalAssemblyInfo.cs" />
     <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Properties\AssemblyInfo.cs" />
-    <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\obj\**\*.cs" />
 
-    <Compile Include="..\..\testfx\src\Adapter\PlatformServices.Shared\netstandard1.0\**\*.cs">
-      <Link>PlatformServices\%(RecursiveDir)%(Filename)%(Extension)</Link>
-    </Compile>
+    <!-- Copied to this project with an edit marked MSTESTX, because they use MSTest.TestFramework internals -->
+    <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Execution\TestMethodInfo.cs" />
+    <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Execution\TestMethodRunner.cs" />
+    <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Execution\UnitTestRunner.cs" />
+    <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Helpers\TestDataSourceHelpers.cs" />
 
-    <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Services\SettingsProvider.cs" />
-
-    <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Services\TestContextImplementation.cs" />
-
+    <!-- Deployment is not supported on devices. See TestDeployment.cs in this project -->
     <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Services\TestDeployment.cs" />
-
     <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Utilities\DeploymentItemUtility.cs" />
-
     <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Utilities\DeploymentUtility.cs" />
-
     <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Utilities\DeploymentUtilityBase.cs" />
-
     <Compile Remove="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Utilities\FileUtility.cs" />
-    <Compile Remove="..\..\testfx\src\Adapter\PlatformServices.Shared\netstandard1.0\Services\ns10TestContextImplementation.cs" Condition="'$(TargetFramework)'=='net6.0'" />
 
+    <!-- Internal to MSTest.TestFramework, which only grants access to assemblies signed by Microsoft -->
+    <Compile Include="..\..\testfx\src\TestFramework\TestFramework\FrameworkConstants.cs" Link="TestFramework\FrameworkConstants.cs" />
+    <Compile Include="..\..\testfx\src\TestFramework\TestFramework\Internal\ApplicationStateGuard.cs" Link="TestFramework\Internal\ApplicationStateGuard.cs" />
+    <Compile Include="..\..\testfx\src\TestFramework\TestFramework\Internal\DebugEx.cs" Link="TestFramework\Internal\DebugEx.cs" />
+    <Compile Include="..\..\testfx\src\TestFramework\TestFramework\Internal\StringEx.cs" Link="TestFramework\Internal\StringEx.cs" />
+    <Compile Include="..\..\testfx\src\TestFramework\TestFramework\Internal\IEnvironment.cs" Link="TestFramework\Internal\IEnvironment.cs" />
+    <Compile Include="..\..\testfx\src\TestFramework\TestFramework\Internal\ReflectionTestMethodInfo.cs" Link="TestFramework\Internal\ReflectionTestMethodInfo.cs" />
   </ItemGroup>
 
   <ItemGroup>
-      <Compile Remove="..\..\testfx\src\Adapter\PlatformServices.Shared\netstandard1.0\MarshalByRefObject.cs" />
-      <Compile Remove="..\..\testfx\src\Adapter\PlatformServices.Shared\netstandard1.0\SerializableAttribute.cs" />
-      <Compile Remove="..\..\testfx\src\Adapter\PlatformServices.Shared\netstandard1.0\Services\ns10MSTestSettingsProvider.cs" />
-      <Compile Remove="..\..\testfx\src\Adapter\PlatformServices.Shared\netstandard1.0\Services\ns10TraceListener.cs" />
-      <Compile Remove="..\..\testfx\src\Adapter\PlatformServices.Shared\netstandard1.0\Services\ns10TraceListenerManager.cs" />
-      </ItemGroup>
+    <!-- Same implicit usings as testfx/Directory.Build.props and the testfx adapter projects -->
+    <Using Include="System.Collections" />
+    <Using Include="System.Collections.Concurrent" />
+    <Using Include="System.Diagnostics" />
+    <Using Include="System.Diagnostics.CodeAnalysis" />
+    <Using Include="System.Globalization" />
+    <Using Include="System.Reflection" />
+    <Using Include="System.Runtime.CompilerServices" />
+    <Using Include="System.Runtime.InteropServices" />
+    <Using Include="System.Runtime.Versioning" />
+    <Using Include="System.Text" />
+    <Using Include="System.Text.RegularExpressions" />
+    <Using Include="System.Xml" />
+    <Using Include="System.Xml.Linq" />
+    <Using Include="System.Xml.XPath" />
+    <Using Include="Polyfills" />
+    <Using Include="Microsoft.VisualStudio.TestPlatform.MSTestAdapter.PlatformServices.Resources" />
+  </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\..\testfx\src\Adapter\MSTest.TestAdapter\Resources\Resource.resx">
-      <Link>Resources\Resource.resx</Link>
-      <Generator>ResXFileCodeGenerator</Generator>
-      <LastGenOutput>Resource.Designer.cs</LastGenOutput>
-      <CustomToolNamespace>Microsoft.VisualStudio.TestTools.UnitTesting</CustomToolNamespace>
-      <SubType>Designer</SubType>
-    </EmbeddedResource>
-    <Compile Update="..\..\testfx\src\Adapter\MSTest.TestAdapter\Resources\Resource.Designer.cs">
-      <Link>Resources\Resource.Designer.cs</Link>
-      <AutoGen>True</AutoGen>
-      <DesignTime>True</DesignTime>
-      <DependentUpon>Resource.resx</DependentUpon>
-    </Compile>
     <EmbeddedResource Include="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Resources\Resource.resx">
       <Link>PlatformServices\Resources\Resource.resx</Link>
-      <Generator>ResXFileCodeGenerator</Generator>
-      <LastGenOutput>Resource.Designer.cs</LastGenOutput>
-      <CustomToolNamespace>Microsoft.VisualStudio.TestTools.UnitTesting</CustomToolNamespace>
-      <SubType>Designer</SubType>
+      <LogicalName>Microsoft.VisualStudio.TestPlatform.MSTestAdapter.PlatformServices.Resources.Resource.resources</LogicalName>
+      <Generator>MSBuild:Compile</Generator>
+      <StronglyTypedFileName>$(IntermediateOutputPath)PlatformServices.Resource.Designer.cs</StronglyTypedFileName>
+      <StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
+      <StronglyTypedNamespace>Microsoft.VisualStudio.TestPlatform.MSTestAdapter.PlatformServices.Resources</StronglyTypedNamespace>
+      <StronglyTypedClassName>Resource</StronglyTypedClassName>
     </EmbeddedResource>
-    <Compile Update="..\..\testfx\src\Adapter\MSTestAdapter.PlatformServices\Resources\Resource.Designer.cs">
-      <Link>PlatformServices\Resources\Resource.Designer.cs</Link>
-      <AutoGen>True</AutoGen>
-      <DesignTime>True</DesignTime>
-      <DependentUpon>Resource.resx</DependentUpon>
-    </Compile>
   </ItemGroup>
 </Project>
