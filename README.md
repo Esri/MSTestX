@@ -39,6 +39,7 @@ namespace MyUnitTestApp
 ```
 
 ### Notes
+- Select **Stop** or call `CancelTestRun()` on your `MSTestX.RunnerApp` instance to cancel a normal run or a run-until-failure loop. A test already executing may finish before the run stops. Calling the method while idle has no effect.
 - Tests in other referenced projects in the same solution will be found as well. This is useful if you want to also run the tests outside .NET MAUI in a normal unit test project for instance.
 - if you put your tests in a class library, the iOS app, will need to reference one of the types in the AppDelegate, or the compiler will strip out the unit test DLL (this isn't an issue if you use a shared project with tests).
 - This is not a fork of MSTest. The submodules literally uses the code as-is from TestFX but compiled so it can run and be referenced by a .NET MAUI app.

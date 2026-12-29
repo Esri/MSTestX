@@ -6,7 +6,6 @@
              Style="{DynamicResource backgroundStyle}"
              x:Class="TestAppRunner.Views.AllTestsPage">
     <ContentPage.Resources>
-        <local:Outcome2Converter x:Key="outcomeConverter" />
         <local:NullToFalseConverter x:Key="nullToFalseConverter" />
     </ContentPage.Resources>
     
@@ -51,7 +50,7 @@
 
                 <Picker x:Name="picker" SelectedIndexChanged="picker_SelectedIndexChanged" Title="Group By" />
             </StackLayout>
-            <CollectionView x:Name="list" ItemsSource="{Binding GroupedTests, Mode=OneWay}" SelectionMode="Single" Grid.Row="2" SelectionChanged="list_SelectionChanged">
+            <CollectionView x:Name="list" ItemsSource="{Binding GroupedTests, Mode=OneWay}" SelectionMode="Single" ItemSizingStrategy="MeasureFirstItem" Grid.Row="2" SelectionChanged="list_SelectionChanged">
                 <CollectionView.ItemTemplate>
                     <DataTemplate>
                         <local:TestContentView/>
