@@ -1,26 +1,31 @@
-// Copyright (c) Microsoft Corporation. All rights reserved.
+﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
-using System.Reflection;
-using System.Text;
+#if NETFRAMEWORK
+using System.Runtime.Remoting.Messaging;
+#endif
 
 using Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Extensions;
 using Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Helpers;
 using Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.ObjectModel;
 using Microsoft.VisualStudio.TestPlatform.MSTestAdapter.PlatformServices;
+using Microsoft.VisualStudio.TestPlatform.MSTestAdapter.PlatformServices.Extensions;
+using Microsoft.VisualStudio.TestPlatform.MSTestAdapter.PlatformServices.Interface;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-using ObjectModelUnitTestOutcome = Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.ObjectModel.UnitTestOutcome;
 using UTF = Microsoft.VisualStudio.TestTools.UnitTesting;
+using UTFUnitTestOutcome = Microsoft.VisualStudio.TestTools.UnitTesting.UnitTestOutcome;
 
 namespace Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution;
 
 /// <summary>
 /// Defines the TestMethod Info object.
 /// </summary>
+#if NET6_0_OR_GREATER
+[Obsolete(Microsoft.VisualStudio.TestTools.UnitTesting.FrameworkConstants.PublicTypeObsoleteMessage, DiagnosticId = "MSTESTOBS")]
+#else
+[Obsolete(Microsoft.VisualStudio.TestTools.UnitTesting.FrameworkConstants.PublicTypeObsoleteMessage)]
+#endif
 public class TestMethodInfo : ITestMethod
 {
     /// <summary>
@@ -32,23 +37,39 @@ public class TestMethodInfo : ITestMethod
     private bool _isTestContextSet;
     private bool _isTestCleanupInvoked;
 
+    private ExecutionContext? _executionContext;
+
+#if NETFRAMEWORK
+    private object? _hostContext;
+#endif
+
     internal TestMethodInfo(
         MethodInfo testMethod,
         TestClassInfo parent,
-        TestMethodOptions testMethodOptions)
+        ITestContext testContext)
     {
         DebugEx.Assert(testMethod != null, "TestMethod should not be null");
         DebugEx.Assert(parent != null, "Parent should not be null");
 
-        TestMethod = testMethod;
+        MethodInfo = testMethod;
         Parent = parent;
-        TestMethodOptions = testMethodOptions;
+        TestContext = testContext;
+        ExpectedException = ResolveExpectedException();
+        RetryAttribute = GetRetryAttribute();
+        TimeoutInfo = GetTestTimeout();
+        Executor = GetTestMethodAttribute();
     }
+
+    internal TimeoutInfo TimeoutInfo { get; /*For testing only*/set; }
+
+    internal TestMethodAttribute Executor { get; /*For testing only*/set; }
+
+    internal ITestContext TestContext { get; }
 
     /// <summary>
     /// Gets a value indicating whether timeout is set.
     /// </summary>
-    public bool IsTimeoutSet => TestMethodOptions.TimeoutInfo.Timeout != TimeoutWhenNotSet;
+    public bool IsTimeoutSet => TimeoutInfo.Timeout != TimeoutWhenNotSet;
 
     /// <summary>
     /// Gets the reason why the test is not runnable.
@@ -60,38 +81,66 @@ public class TestMethodInfo : ITestMethod
     /// </summary>
     public bool IsRunnable => StringEx.IsNullOrEmpty(NotRunnableReason);
 
-    public ParameterInfo[] ParameterTypes => TestMethod.GetParameters();
-
-    public Type ReturnType => TestMethod.ReturnType;
-
-    public string TestClassName => Parent.ClassType.FullName!;
-
-    public string TestMethodName => TestMethod.Name;
-
-    public MethodInfo MethodInfo => TestMethod;
-
-    public object?[]? Arguments { get; private set; }
+    /// <summary>
+    /// Gets the parameter types of the test method.
+    /// </summary>
+    public ParameterInfo[] ParameterTypes => MethodInfo.GetParameters();
 
     /// <summary>
-    /// Gets testMethod referred by this object.
+    /// Gets the return type of the test method.
     /// </summary>
-    internal MethodInfo TestMethod { get; }
+    public Type ReturnType => MethodInfo.ReturnType;
+
+    /// <summary>
+    /// Gets the name of the class declaring the test method.
+    /// </summary>
+    public string TestClassName => Parent.ClassType.FullName!;
+
+    /// <summary>
+    /// Gets the name of the test method.
+    /// </summary>
+    public string TestMethodName => MethodInfo.Name;
+
+    /// <summary>
+    /// Gets the methodInfo for test method.
+    /// </summary>
+    public MethodInfo MethodInfo { get; }
+
+    /// <summary>
+    /// Gets the arguments with which test method is invoked.
+    /// </summary>
+    public object?[]? Arguments { get; private set; }
 
     /// <summary>
     /// Gets the parent class Info object.
     /// </summary>
     internal TestClassInfo Parent { get; }
 
+    internal ExpectedExceptionBaseAttribute? ExpectedException { get; set; /*set for testing only*/ }
+
+    internal RetryBaseAttribute? RetryAttribute { get; }
+
     /// <summary>
-    /// Gets the options for the test method in this environment.
+    /// Gets all attributes of the test method.
     /// </summary>
-    internal TestMethodOptions TestMethodOptions { get; }
+    /// <param name="inherit">Whether or not getting the attributes that are inherited.</param>
+    /// <returns>An array of the attributes.</returns>
+    public Attribute[]? GetAllAttributes(bool inherit)
+        => [.. ReflectHelper.Instance.GetAttributes<Attribute>(MethodInfo, inherit)];
 
-    public Attribute[]? GetAllAttributes(bool inherit) => ReflectHelper.Instance.GetDerivedAttributes<Attribute>(TestMethod, inherit).ToArray();
-
+    /// <summary>
+    /// Gets all attributes of the test method.
+    /// </summary>
+    /// <typeparam name="TAttributeType">The type of the attributes.</typeparam>
+    /// <param name="inherit">Whether or not getting the attributes that are inherited.</param>
+    /// <returns>An array of the attributes.</returns>
     public TAttributeType[] GetAttributes<TAttributeType>(bool inherit)
         where TAttributeType : Attribute
-        => ReflectHelper.Instance.GetDerivedAttributes<TAttributeType>(TestMethod, inherit).ToArray();
+        => [.. ReflectHelper.Instance.GetAttributes<TAttributeType>(MethodInfo, inherit)];
+
+    /// <inheritdoc cref="InvokeAsync(object[])" />
+    public virtual TestResult Invoke(object?[]? arguments)
+        => InvokeAsync(arguments).GetAwaiter().GetResult();
 
     /// <summary>
     /// Execute test method. Capture failures, handle async and return result.
@@ -100,7 +149,7 @@ public class TestMethodInfo : ITestMethod
     ///  Arguments to pass to test method. (E.g. For data driven).
     /// </param>
     /// <returns>Result of test method invocation.</returns>
-    public virtual TestResult Invoke(object?[]? arguments)
+    public virtual async Task<TestResult> InvokeAsync(object?[]? arguments)
     {
         Stopwatch watch = new();
         TestResult? result = null;
@@ -108,11 +157,13 @@ public class TestMethodInfo : ITestMethod
         // check if arguments are set for data driven tests
         arguments ??= Arguments;
 
-        using LogMessageListener listener = new(TestMethodOptions.CaptureDebugTraces);
         watch.Start();
+
         try
         {
-            result = IsTimeoutSet ? ExecuteInternalWithTimeout(arguments) : ExecuteInternal(arguments);
+            result = IsTimeoutSet
+                ? await ExecuteInternalWithTimeoutAsync(arguments).ConfigureAwait(false)
+                : await ExecuteInternalAsync(arguments, null).ConfigureAwait(false);
         }
         finally
         {
@@ -121,23 +172,30 @@ public class TestMethodInfo : ITestMethod
 
             if (result != null)
             {
+                var testContextImpl = TestContext as TestContextImplementation;
+                result.LogOutput = testContextImpl?.GetOut();
+                result.LogError = testContextImpl?.GetErr();
+                result.DebugTrace = testContextImpl?.GetTrace();
+                result.TestContextMessages = TestContext?.GetAndClearDiagnosticMessages();
+                result.ResultFiles = TestContext?.GetResultFiles();
                 result.Duration = watch.Elapsed;
-                result.DebugTrace = listener.GetAndClearDebugTrace();
-                result.LogOutput = listener.GetAndClearStandardOutput();
-                result.LogError = listener.GetAndClearStandardError();
-                result.TestContextMessages = TestMethodOptions.TestContext?.GetAndClearDiagnosticMessages();
-                result.ResultFiles = TestMethodOptions.TestContext?.GetResultFiles();
             }
+
+            _executionContext?.Dispose();
+            _executionContext = null;
+#if NETFRAMEWORK
+            _hostContext = null;
+#endif
         }
 
-        return result;
+        return result!;
     }
 
     internal void SetArguments(object?[]? arguments) => Arguments = arguments == null ? null : ResolveArguments(arguments);
 
     internal object?[] ResolveArguments(object?[] arguments)
     {
-        ParameterInfo[] parametersInfo = TestMethod.GetParameters();
+        ParameterInfo[] parametersInfo = MethodInfo.GetParameters();
         int requiredParameterCount = 0;
         bool hasParamsValue = false;
         object? paramsValues = null;
@@ -179,7 +237,7 @@ public class TestMethodInfo : ITestMethod
                 // If this is the params parameter, instantiate a new object of that type
                 if (argumentIndex == parametersInfo.Length - 1)
                 {
-                    paramsValues = Activator.CreateInstance(parametersInfo[argumentIndex].ParameterType, [arguments.Length - argumentIndex]);
+                    paramsValues = PlatformServiceProvider.Instance.ReflectionOperations.CreateInstance(parametersInfo[argumentIndex].ParameterType, [arguments.Length - argumentIndex]);
                     newParameters[argumentIndex] = paramsValues;
                 }
 
@@ -203,7 +261,7 @@ public class TestMethodInfo : ITestMethod
             // If this is the params parameters, set it to an empty
             // array of that type as DefaultValue is DBNull
             newParameters[parameterNotProvidedIndex] = hasParamsValue && parameterNotProvidedIndex == parametersInfo.Length - 1
-                ? Activator.CreateInstance(parametersInfo[parameterNotProvidedIndex].ParameterType, 0)
+                ? PlatformServiceProvider.Instance.ReflectionOperations.CreateInstance(parametersInfo[parameterNotProvidedIndex].ParameterType, [0])
                 : parametersInfo[parameterNotProvidedIndex].DefaultValue;
         }
 
@@ -211,19 +269,135 @@ public class TestMethodInfo : ITestMethod
     }
 
     /// <summary>
+    /// Gets the test timeout for the test method.
+    /// </summary>
+    /// <returns> The timeout value if defined in milliseconds. 0 if not defined. </returns>
+    private TimeoutInfo GetTestTimeout()
+    {
+        DebugEx.Assert(MethodInfo != null, "TestMethod should be non-null");
+        TimeoutAttribute? timeoutAttribute = ReflectHelper.Instance.GetFirstAttributeOrDefault<TimeoutAttribute>(MethodInfo, inherit: false);
+        if (timeoutAttribute is null)
+        {
+            return TimeoutInfo.FromTestTimeoutSettings();
+        }
+
+        if (!timeoutAttribute.HasCorrectTimeout)
+        {
+            string message = string.Format(CultureInfo.CurrentCulture, Resource.UTA_ErrorInvalidTimeout, MethodInfo.DeclaringType!.FullName, MethodInfo.Name);
+            throw new TypeInspectionException(message);
+        }
+
+        return TimeoutInfo.FromTimeoutAttribute(timeoutAttribute);
+    }
+
+    /// <summary>
+    /// Provides the Test Method Extension Attribute of the TestClass.
+    /// </summary>
+    /// <returns>Test Method Attribute.</returns>
+    private TestMethodAttribute GetTestMethodAttribute()
+    {
+        // Get the derived TestMethod attribute from reflection.
+        // It should be non-null as it was already validated by IsValidTestMethod.
+        TestMethodAttribute testMethodAttribute = ReflectHelper.Instance.GetFirstAttributeOrDefault<TestMethodAttribute>(MethodInfo, inherit: false)!;
+
+        // Get the derived TestMethod attribute from Extended TestClass Attribute
+        // If the extended TestClass Attribute doesn't have extended TestMethod attribute then base class returns back the original testMethod Attribute
+        return Parent.ClassAttribute.GetTestMethodAttribute(testMethodAttribute) ?? testMethodAttribute;
+    }
+
+    /// <summary>
+    /// Resolves the expected exception attribute. The function will try to
+    /// get all the expected exception attributes defined for a testMethod.
+    /// </summary>
+    /// <returns>
+    /// The expected exception attribute found for this test. Null if not found.
+    /// </returns>
+    private ExpectedExceptionBaseAttribute? ResolveExpectedException()
+    {
+        IEnumerable<ExpectedExceptionBaseAttribute> expectedExceptions;
+
+        try
+        {
+            expectedExceptions = ReflectHelper.Instance.GetAttributes<ExpectedExceptionBaseAttribute>(MethodInfo, inherit: true);
+        }
+        catch (Exception ex)
+        {
+            // If construction of the attribute throws an exception, indicate that there was an
+            // error when trying to run the test
+            string errorMessage = string.Format(
+                CultureInfo.CurrentCulture,
+                Resource.UTA_ExpectedExceptionAttributeConstructionException,
+                Parent.ClassType.FullName,
+                MethodInfo.Name,
+                ex.GetFormattedExceptionMessage());
+            throw new TypeInspectionException(errorMessage);
+        }
+
+        // Verify that there is only one attribute (multiple attributes derived from
+        // ExpectedExceptionBaseAttribute are not allowed on a test method)
+        // This is needed EVEN IF the attribute doesn't allow multiple.
+        // See https://github.com/microsoft/testfx/issues/4331
+        if (expectedExceptions.Count() > 1)
+        {
+            ThrowMultipleAttributesException(nameof(ExpectedExceptionBaseAttribute));
+        }
+
+        return expectedExceptions.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Gets the number of retries this test method should make in case of failure.
+    /// </summary>
+    /// <returns>
+    /// The number of retries, which is always greater than or equal to 1.
+    /// If RetryAttribute is not present, returns 1.
+    /// </returns>
+    private RetryBaseAttribute? GetRetryAttribute()
+    {
+        IEnumerable<RetryBaseAttribute> attributes = ReflectHelper.Instance.GetAttributes<RetryBaseAttribute>(MethodInfo, inherit: true);
+        using IEnumerator<RetryBaseAttribute> enumerator = attributes.GetEnumerator();
+        if (!enumerator.MoveNext())
+        {
+            return null;
+        }
+
+        RetryBaseAttribute attribute = enumerator.Current;
+
+        if (enumerator.MoveNext())
+        {
+            ThrowMultipleAttributesException(nameof(RetryBaseAttribute));
+        }
+
+        return attribute;
+    }
+
+    [DoesNotReturn]
+    private void ThrowMultipleAttributesException(string attributeName)
+    {
+        // Note: even if the given attribute has AllowMultiple = false, we can
+        // still reach here if a derived attribute authored by the user re-defines AttributeUsage
+        string errorMessage = string.Format(
+            CultureInfo.CurrentCulture,
+            Resource.UTA_MultipleAttributesOnTestMethod,
+            Parent.ClassType.FullName,
+            MethodInfo.Name,
+            attributeName);
+        throw new TypeInspectionException(errorMessage);
+    }
+
+    /// <summary>
     /// Execute test without timeout.
     /// </summary>
     /// <param name="arguments">Arguments to be passed to the method.</param>
+    /// <param name="timeoutTokenSource">The timeout token source.</param>
     /// <returns>The result of the execution.</returns>
     [SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "Requirement is to handle all kinds of user exceptions and message appropriately.")]
-    private TestResult ExecuteInternal(object?[]? arguments)
+    private async Task<TestResult> ExecuteInternalAsync(object?[]? arguments, CancellationTokenSource? timeoutTokenSource)
     {
-        DebugEx.Assert(TestMethod != null, "UnitTestExecuter.DefaultTestMethodInvoke: testMethod = null.");
+        DebugEx.Assert(MethodInfo != null, "UnitTestExecuter.DefaultTestMethodInvoke: testMethod = null.");
 
         var result = new TestResult();
 
-        // TODO remove dry violation with TestMethodRunner
-        _classInstance = CreateTestClassInstance(result);
         bool isExceptionThrown = false;
         bool hasTestInitializePassed = false;
         Exception? testRunnerException = null;
@@ -233,23 +407,96 @@ public class TestMethodInfo : ITestMethod
         {
             try
             {
-                if (_classInstance != null && SetTestContext(_classInstance, result))
+                // We invoke global test initialize methods before creating the test class instance.
+                // We consider the test class constructor as a "local" initialization.
+                // We want to invoke first the global initializations, then local ones, then test method.
+                // After that, we invoke local cleanups (including Dispose) and finally global cleanups at last.
+                foreach ((MethodInfo method, TimeoutInfo? timeoutInfo) in Parent.Parent.GlobalTestInitializations)
+                {
+                    await InvokeGlobalInitializeMethodAsync(method, timeoutInfo, timeoutTokenSource).ConfigureAwait(false);
+                }
+
+                // TODO remove dry violation with TestMethodRunner
+                bool setTestContextSucessful = false;
+                if (_executionContext is null)
+                {
+                    _classInstance = CreateTestClassInstance(result);
+                    setTestContextSucessful = _classInstance != null && SetTestContext(_classInstance, result);
+                }
+                else
+                {
+                    // The whole ExecuteInternalAsync method is already running on the execution context we got after class init.
+                    // However, after we run global test initialize, it will need to capture the execution context (after it has finished).
+                    // This is the case when executionContext is not null (this code path).
+                    // In this case, we want to ensure the constructor and setting TestContext are both run on the correct execution context.
+                    // Also we re-capture the execution context in case constructor or TestContext setter modifies an async local value.
+                    ExecutionContextHelpers.RunOnContext(_executionContext, () =>
+                    {
+                        try
+                        {
+                            _classInstance = CreateTestClassInstance(result);
+                            setTestContextSucessful = _classInstance != null && SetTestContext(_classInstance, result);
+                        }
+                        finally
+                        {
+                            _executionContext = ExecutionContext.Capture() ?? _executionContext;
+#if NETFRAMEWORK
+                            _hostContext = CallContext.HostContext;
+#endif
+                        }
+                    });
+                }
+
+                if (setTestContextSucessful)
                 {
                     // For any failure after this point, we must run TestCleanup
                     _isTestContextSet = true;
 
-                    if (RunTestInitializeMethod(_classInstance, result))
+                    if (await RunTestInitializeMethodAsync(_classInstance!, result, timeoutTokenSource).ConfigureAwait(false))
                     {
                         hasTestInitializePassed = true;
-                        if (IsTimeoutSet)
+
+                        if (_executionContext is null)
                         {
-                            ExecutionContextService.RunActionOnContext(
-                                () => TestMethod.InvokeAsSynchronousTask(_classInstance, arguments),
-                                new InstanceExecutionContextScope(_classInstance, Parent.ClassType));
+                            Task? invokeResult = MethodInfo.GetInvokeResultAsync(_classInstance, arguments);
+                            if (invokeResult is not null)
+                            {
+                                await invokeResult.ConfigureAwait(false);
+                            }
                         }
                         else
                         {
-                            TestMethod.InvokeAsSynchronousTask(_classInstance, arguments);
+                            var tcs = new TaskCompletionSource<object?>();
+#pragma warning disable VSTHRD101 // Avoid unsupported async delegates
+                            ExecutionContextHelpers.RunOnContext(_executionContext, async () =>
+                            {
+                                try
+                                {
+#if NETFRAMEWORK
+                                    CallContext.HostContext = _hostContext;
+#endif
+                                    Task? invokeResult = MethodInfo.GetInvokeResultAsync(_classInstance, arguments);
+                                    if (invokeResult is not null)
+                                    {
+                                        await invokeResult.ConfigureAwait(false);
+                                    }
+                                }
+                                catch (Exception e)
+                                {
+                                    tcs.SetException(e);
+                                }
+                                finally
+                                {
+                                    _executionContext = ExecutionContext.Capture() ?? _executionContext;
+#if NETFRAMEWORK
+                                    _hostContext = CallContext.HostContext;
+#endif
+                                    tcs.TrySetResult(null);
+                                }
+                            });
+#pragma warning restore VSTHRD101 // Avoid unsupported async delegates
+
+                            await tcs.Task.ConfigureAwait(false);
                         }
 
                         result.Outcome = UTF.UnitTestOutcome.Passed;
@@ -266,12 +513,21 @@ public class TestMethodInfo : ITestMethod
                     // Expected Exception was thrown, so Pass the test
                     result.Outcome = UTF.UnitTestOutcome.Passed;
                 }
-                else if (realException is OperationCanceledException oce && oce.CancellationToken == TestMethodOptions.TestContext?.Context.CancellationTokenSource.Token)
+                else if (realException.IsOperationCanceledExceptionFromToken(TestContext!.Context.CancellationTokenSource.Token))
                 {
                     result.Outcome = UTF.UnitTestOutcome.Timeout;
                     result.TestFailureException = new TestFailedException(
-                        ObjectModelUnitTestOutcome.Timeout,
-                        string.Format(CultureInfo.CurrentCulture, Resource.Execution_Test_Cancelled, TestMethodName));
+                        UTFUnitTestOutcome.Timeout,
+                        timeoutTokenSource?.Token.IsCancellationRequested == true
+                            ? string.Format(
+                                CultureInfo.InvariantCulture,
+                                Resource.Execution_Test_Timeout,
+                                TestMethodName,
+                                TimeoutInfo.Timeout)
+                            : string.Format(
+                                CultureInfo.InvariantCulture,
+                                Resource.Execution_Test_Cancelled,
+                                TestMethodName));
                 }
                 else
                 {
@@ -292,11 +548,11 @@ public class TestMethodInfo : ITestMethod
             // if the user specified that the test was going to throw an exception, and
             // it did not, we should fail the test
             // We only perform this check if the test initialize passes and the test method is actually run.
-            if (hasTestInitializePassed && !isExceptionThrown && TestMethodOptions.ExpectedException != null)
+            if (hasTestInitializePassed && !isExceptionThrown && ExpectedException is { } expectedException)
             {
                 result.TestFailureException = new TestFailedException(
-                    ObjectModelUnitTestOutcome.Failed,
-                    FrameworkMessages.UTF_TestMethodNoExceptionDefault);
+                    UTFUnitTestOutcome.Failed,
+                    expectedException.NoExceptionMessage);
                 result.Outcome = UTF.UnitTestOutcome.Failed;
             }
         }
@@ -305,14 +561,22 @@ public class TestMethodInfo : ITestMethod
             testRunnerException = exception;
         }
 
-        // Set the current tests outcome before cleanup so it can be used in the cleanup logic.
-        TestMethodOptions.TestContext!.SetOutcome(result.Outcome);
+        // Update TestContext with outcome and exception so it can be used in the cleanup logic.
+        if (TestContext is { } testContext)
+        {
+            testContext.SetOutcome(result.Outcome);
+            // Uwnrap the exception if it's a TestFailedException
+            Exception? realException = result.TestFailureException is TestFailedException
+                ? result.TestFailureException.InnerException
+                : result.TestFailureException;
+            testContext.SetException(realException);
+        }
 
         // TestCleanup can potentially be a long running operation which shouldn't ideally be in a finally block.
         // Pulling it out so extension writers can abort custom cleanups if need be. Having this in a finally block
         // does not allow a thread abort exception to be raised within the block but throws one after finally is executed
         // crashing the process. This was blocking writing an extension for Dynamic Timeout in VSO.
-        RunTestCleanupMethod(result);
+        await RunTestCleanupMethodAsync(result, timeoutTokenSource).ConfigureAwait(false);
 
         return testRunnerException != null ? throw testRunnerException : result;
     }
@@ -323,7 +587,7 @@ public class TestMethodInfo : ITestMethod
         // if the user specified an expected exception, we need to check if this
         // exception was thrown. If it was thrown, we should pass the test. In
         // case a different exception was thrown, the test is seen as failure
-        if (TestMethodOptions.ExpectedException == null)
+        if (ExpectedException == null)
         {
             return false;
         }
@@ -333,7 +597,7 @@ public class TestMethodInfo : ITestMethod
         {
             // If the expected exception attribute's Verify method returns, then it
             // considers this exception as expected, so the test passed
-            TestMethodOptions.ExpectedException.Verify(ex);
+            ExpectedException.Verify(ex);
             return true;
         }
         catch (Exception verifyEx)
@@ -357,8 +621,8 @@ public class TestMethodInfo : ITestMethod
         // the test outcome to Inconclusive.
         result.TestFailureException = new TestFailedException(
             exceptionFromVerify is AssertInconclusiveException
-                ? ObjectModelUnitTestOutcome.Inconclusive
-                : ObjectModelUnitTestOutcome.Failed,
+                ? UTFUnitTestOutcome.Inconclusive
+                : UTFUnitTestOutcome.Failed,
             exceptionFromVerify.TryGetMessage(),
             ex.TryGetStackTraceInformation());
         return false;
@@ -385,6 +649,7 @@ public class TestMethodInfo : ITestMethod
     /// be expected or not expected.
     /// </summary>
     /// <param name="ex">Exception that was thrown.</param>
+    /// <param name="realException">Real exception thrown by the test method.</param>
     /// <param name="className">The class name.</param>
     /// <param name="methodName">The method name.</param>
     /// <returns>Test framework exception with details.</returns>
@@ -396,7 +661,7 @@ public class TestMethodInfo : ITestMethod
         if (ex is TargetInvocationException && ex.InnerException == null)
         {
             errorMessage = string.Format(CultureInfo.CurrentCulture, Resource.UTA_FailedToGetTestMethodException, className, methodName);
-            return new TestFailedException(ObjectModelUnitTestOutcome.Error, errorMessage);
+            return new TestFailedException(UTFUnitTestOutcome.Error, errorMessage);
         }
 
         if (ex is TestFailedException testFailedException)
@@ -416,13 +681,13 @@ public class TestMethodInfo : ITestMethod
             && missingMethodException.StackTrace.Substring(0, lineReturnIndex).Contains($"{className}.{methodName}"))
 #pragma warning restore IDE0057 // Use range operator
         {
-            return new TestFailedException(ObjectModelUnitTestOutcome.NotFound, missingMethodException.Message, missingMethodException);
+            return new TestFailedException(UTFUnitTestOutcome.NotFound, missingMethodException.Message, missingMethodException);
         }
 
         // Get the real exception thrown by the test method
-        if (realException.TryGetUnitTestAssertException(out UTF.UnitTestOutcome outcome, out string? exceptionMessage, out StackTraceInformation? exceptionStackTraceInfo))
+        if (realException.TryGetUnitTestAssertException(out UTFUnitTestOutcome outcome, out string? exceptionMessage, out StackTraceInformation? exceptionStackTraceInfo))
         {
-            return new TestFailedException(outcome.ToUnitTestOutcome(), exceptionMessage, exceptionStackTraceInfo, realException);
+            return new TestFailedException(outcome, exceptionMessage, exceptionStackTraceInfo, realException);
         }
 
         errorMessage = string.Format(
@@ -449,19 +714,23 @@ public class TestMethodInfo : ITestMethod
             stackTrace = realException.GetStackTraceInformation();
         }
 
-        return new TestFailedException(ObjectModelUnitTestOutcome.Failed, errorMessage, stackTrace, realException);
+        return new TestFailedException(UTFUnitTestOutcome.Failed, errorMessage, stackTrace, realException);
     }
 
     /// <summary>
     /// Runs TestCleanup methods of parent TestClass and base classes.
     /// </summary>
     /// <param name="result">Instance of TestResult.</param>
+    /// <param name="timeoutTokenSource">The timeout token source.</param>
     [SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "Requirement is to handle all kinds of user exceptions and message appropriately.")]
-    private void RunTestCleanupMethod(TestResult result)
+    private async Task RunTestCleanupMethodAsync(TestResult result, CancellationTokenSource? timeoutTokenSource)
     {
         DebugEx.Assert(result != null, "result != null");
 
-        if (_classInstance is null || !_isTestContextSet || _isTestCleanupInvoked)
+        if (_classInstance is null || !_isTestContextSet || _isTestCleanupInvoked ||
+            // Fast check to see if we can return early.
+            // This avoids the code below that allocates CancellationTokenSource
+            !HasCleanupsToInvoke())
         {
             return;
         }
@@ -473,25 +742,46 @@ public class TestMethodInfo : ITestMethod
         {
             try
             {
+                // Reset the cancellation token source to avoid cancellation of cleanup methods because of the init or test method cancellation.
+                // MSTESTX EDIT: The setter is internal
+                MSTestInternals.SetCancellationTokenSource(TestContext!.Context, new CancellationTokenSource());
+
+                // If we are running with a method timeout, we need to cancel the cleanup when the overall timeout expires. If it already expired, nothing to do.
+                if (timeoutTokenSource is { IsCancellationRequested: false })
+                {
+                    timeoutTokenSource?.Token.Register(TestContext.Context.CancellationTokenSource.Cancel);
+                }
+
                 // Test cleanups are called in the order of discovery
                 // Current TestClass -> Parent -> Grandparent
                 testCleanupException = testCleanupMethod is not null
-                    ? InvokeCleanupMethod(testCleanupMethod, _classInstance, Parent.BaseTestCleanupMethodsQueue.Count)
+                    ? await InvokeCleanupMethodAsync(testCleanupMethod, _classInstance, timeoutTokenSource).ConfigureAwait(false)
                     : null;
                 var baseTestCleanupQueue = new Queue<MethodInfo>(Parent.BaseTestCleanupMethodsQueue);
                 while (baseTestCleanupQueue.Count > 0 && testCleanupException is null)
                 {
                     testCleanupMethod = baseTestCleanupQueue.Dequeue();
-                    testCleanupException = InvokeCleanupMethod(testCleanupMethod, _classInstance, baseTestCleanupQueue.Count);
+                    testCleanupException = await InvokeCleanupMethodAsync(testCleanupMethod, _classInstance, timeoutTokenSource).ConfigureAwait(false);
                 }
             }
             finally
             {
 #if NET6_0_OR_GREATER
-                // If you implement IAsyncDisposable without calling the DisposeAsync this would result a resource leak.
-                (_classInstance as IAsyncDisposable)?.DisposeAsync().AsTask().Wait();
+                if (_classInstance is IAsyncDisposable classInstanceAsAsyncDisposable)
+                {
+                    // If you implement IAsyncDisposable without calling the DisposeAsync this would result a resource leak.
+                    await classInstanceAsAsyncDisposable.DisposeAsync().ConfigureAwait(false);
+                }
 #endif
-                (_classInstance as IDisposable)?.Dispose();
+                if (_classInstance is IDisposable classInstanceAsDisposable)
+                {
+                    classInstanceAsDisposable.Dispose();
+                }
+
+                foreach ((MethodInfo method, TimeoutInfo? timeoutInfo) in Parent.Parent.GlobalTestCleanups)
+                {
+                    await InvokeGlobalCleanupMethodAsync(method, timeoutInfo, timeoutTokenSource).ConfigureAwait(false);
+                }
             }
         }
         catch (Exception ex)
@@ -505,86 +795,43 @@ public class TestMethodInfo : ITestMethod
             return;
         }
 
-        // If the exception is already a `TestFailedException` we throw it as-is
-        if (testCleanupException is TestFailedException)
-        {
-            result.Outcome = UTF.UnitTestOutcome.Failed;
-            result.TestFailureException = testCleanupException;
-            return;
-        }
-
-        var cleanupError = new StringBuilder();
-        var cleanupStackTrace = new StringBuilder();
-        if (result.TestFailureException is TestFailedException testFailureException)
-        {
-            if (!StringEx.IsNullOrEmpty(testFailureException.Message))
-            {
-                cleanupError.Append(testFailureException.Message);
-                cleanupError.AppendLine();
-            }
-
-            if (!StringEx.IsNullOrEmpty(testFailureException.StackTraceInformation?.ErrorStackTrace))
-            {
-                cleanupStackTrace.Append(testFailureException.StackTraceInformation.ErrorStackTrace);
-                cleanupStackTrace.Append(Environment.NewLine);
-                cleanupStackTrace.Append(Resource.UTA_CleanupStackTrace);
-                cleanupStackTrace.Append(Environment.NewLine);
-            }
-        }
-
         Exception realException = testCleanupException.GetRealException();
-        string formattedExceptionMessage = realException.GetFormattedExceptionMessage();
+        UTFUnitTestOutcome outcomeFromRealException = realException is AssertInconclusiveException ? UTF.UnitTestOutcome.Inconclusive : UTF.UnitTestOutcome.Failed;
+        result.Outcome = result.Outcome.GetMoreImportantOutcome(outcomeFromRealException);
 
-        if (testCleanupMethod != null)
-        {
-            cleanupError.AppendFormat(
-                CultureInfo.CurrentCulture,
-                Resource.UTA_CleanupMethodThrows,
-                TestClassName,
-                testCleanupMethod.Name,
-                formattedExceptionMessage);
-        }
-        else
-        {
-            cleanupError.AppendFormat(
-                CultureInfo.CurrentCulture,
-                Resource.UTA_CleanupMethodThrowsGeneralError,
-                TestClassName,
-                formattedExceptionMessage);
-        }
+        realException = testCleanupMethod != null
+            ? new TestFailedException(
+                outcomeFromRealException,
+                string.Format(CultureInfo.CurrentCulture, Resource.UTA_CleanupMethodThrows, TestClassName, testCleanupMethod.Name, realException.GetFormattedExceptionMessage()),
+                realException.TryGetStackTraceInformation(),
+                realException)
+            : new TestFailedException(
+                outcomeFromRealException,
+                string.Format(CultureInfo.CurrentCulture, Resource.UTA_CleanupMethodThrowsGeneralError, TestClassName, realException.GetFormattedExceptionMessage()),
+                realException.TryGetStackTraceInformation(),
+                realException);
 
-        StackTraceInformation? cleanupStackTraceInfo = null;
-        StackTraceInformation? realExceptionStackTraceInfo = realException.TryGetStackTraceInformation();
-        if (realExceptionStackTraceInfo != null)
-        {
-            cleanupStackTrace.Append(realExceptionStackTraceInfo.ErrorStackTrace);
-            cleanupStackTraceInfo ??= realExceptionStackTraceInfo;
-        }
-
-        StackTraceInformation? finalStackTraceInfo = null;
-        if (cleanupStackTrace.Length != 0)
-        {
-            finalStackTraceInfo = cleanupStackTraceInfo != null
-                ? new StackTraceInformation(
-                    cleanupStackTrace.ToString(),
-                    cleanupStackTraceInfo.ErrorFilePath,
-                    cleanupStackTraceInfo.ErrorLineNumber,
-                    cleanupStackTraceInfo.ErrorColumnNumber)
-                : new StackTraceInformation(cleanupStackTrace.ToString());
-        }
-
-        result.Outcome = result.Outcome.GetMoreImportantOutcome(realException is AssertInconclusiveException ? UTF.UnitTestOutcome.Inconclusive : UTF.UnitTestOutcome.Failed);
-        result.TestFailureException = new TestFailedException(result.Outcome.ToUnitTestOutcome(), cleanupError.ToString(), finalStackTraceInfo, realException);
+        result.TestFailureException = realException;
     }
+
+    private bool HasCleanupsToInvoke() =>
+        Parent.TestCleanupMethod is not null ||
+        Parent.BaseTestCleanupMethodsQueue is { Count: > 0 } ||
+        _classInstance is IDisposable ||
+#if NET6_0_OR_GREATER
+        _classInstance is IAsyncDisposable ||
+#endif
+        Parent.Parent.GlobalTestCleanups is { Count: > 0 };
 
     /// <summary>
     /// Runs TestInitialize methods of parent TestClass and the base classes.
     /// </summary>
     /// <param name="classInstance">Instance of TestClass.</param>
     /// <param name="result">Instance of TestResult.</param>
+    /// <param name="timeoutTokenSource">The timeout token source.</param>
     /// <returns>True if the TestInitialize method(s) did not throw an exception.</returns>
     [SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "Requirement is to handle all kinds of user exceptions and message appropriately.")]
-    private bool RunTestInitializeMethod(object classInstance, TestResult result)
+    private async Task<bool> RunTestInitializeMethodAsync(object classInstance, TestResult result, CancellationTokenSource? timeoutTokenSource)
     {
         DebugEx.Assert(classInstance != null, "classInstance != null");
         DebugEx.Assert(result != null, "result != null");
@@ -600,7 +847,9 @@ public class TestMethodInfo : ITestMethod
             while (baseTestInitializeStack.Count > 0)
             {
                 testInitializeMethod = baseTestInitializeStack.Pop();
-                testInitializeException = testInitializeMethod is not null ? InvokeInitializeMethod(testInitializeMethod, classInstance) : null;
+                testInitializeException = testInitializeMethod is not null
+                    ? await InvokeInitializeMethodAsync(testInitializeMethod, classInstance, timeoutTokenSource).ConfigureAwait(false)
+                    : null;
                 if (testInitializeException is not null)
                 {
                     break;
@@ -610,7 +859,9 @@ public class TestMethodInfo : ITestMethod
             if (testInitializeException == null)
             {
                 testInitializeMethod = Parent.TestInitializeMethod;
-                testInitializeException = testInitializeMethod is not null ? InvokeInitializeMethod(testInitializeMethod, classInstance) : null;
+                testInitializeException = testInitializeMethod is not null
+                    ? await InvokeInitializeMethodAsync(testInitializeMethod, classInstance, timeoutTokenSource).ConfigureAwait(false)
+                    : null;
             }
         }
         catch (Exception ex)
@@ -625,9 +876,9 @@ public class TestMethodInfo : ITestMethod
         }
 
         // If the exception is already a `TestFailedException` we throw it as-is
-        if (testInitializeException is TestFailedException)
+        if (testInitializeException is TestFailedException tfe)
         {
-            result.Outcome = UTF.UnitTestOutcome.Failed;
+            result.Outcome = tfe.Outcome;
             result.TestFailureException = testInitializeException;
             return false;
         }
@@ -637,7 +888,7 @@ public class TestMethodInfo : ITestMethod
         // Prefix the exception message with the exception type name as prefix when exception is not assert exception.
         string exceptionMessage = realException is UnitTestAssertException
             ? realException.TryGetMessage()
-            : ExceptionHelper.GetFormattedExceptionMessage(realException);
+            : realException.GetFormattedExceptionMessage();
         string errorMessage = string.Format(
             CultureInfo.CurrentCulture,
             Resource.UTA_InitMethodThrows,
@@ -646,9 +897,11 @@ public class TestMethodInfo : ITestMethod
             exceptionMessage);
         StackTraceInformation? stackTrace = realException.GetStackTraceInformation();
 
-        result.Outcome = realException is AssertInconclusiveException ? UTF.UnitTestOutcome.Inconclusive : UTF.UnitTestOutcome.Failed;
+        result.Outcome = realException is AssertInconclusiveException
+            ? UTF.UnitTestOutcome.Inconclusive
+            : UTF.UnitTestOutcome.Failed;
         result.TestFailureException = new TestFailedException(
-            result.Outcome.ToUnitTestOutcome(),
+            result.Outcome,
             errorMessage,
             stackTrace,
             realException);
@@ -656,7 +909,7 @@ public class TestMethodInfo : ITestMethod
         return false;
     }
 
-    private TestFailedException? InvokeInitializeMethod(MethodInfo methodInfo, object classInstance)
+    private async Task<TestFailedException?> InvokeInitializeMethodAsync(MethodInfo methodInfo, object classInstance, CancellationTokenSource? timeoutTokenSource)
     {
         TimeoutInfo? timeout = null;
         if (Parent.TestInitializeMethodTimeoutMilliseconds.TryGetValue(methodInfo, out TimeoutInfo localTimeout))
@@ -664,17 +917,71 @@ public class TestMethodInfo : ITestMethod
             timeout = localTimeout;
         }
 
-        return FixtureMethodRunner.RunWithTimeoutAndCancellation(
-            () => methodInfo.InvokeAsSynchronousTask(classInstance, null),
-            TestMethodOptions.TestContext!.Context.CancellationTokenSource,
+        TestFailedException? result = await FixtureMethodRunner.RunWithTimeoutAndCancellationAsync(
+            async () =>
+            {
+#if NETFRAMEWORK
+                CallContext.HostContext = _hostContext;
+#endif
+
+                Task? task = methodInfo.GetInvokeResultAsync(classInstance, null);
+                if (task is not null)
+                {
+                    await task.ConfigureAwait(false);
+                }
+
+                _executionContext = ExecutionContext.Capture() ?? _executionContext;
+#if NETFRAMEWORK
+                _hostContext = CallContext.HostContext;
+#endif
+            },
+            TestContext!.Context.CancellationTokenSource,
             timeout,
             methodInfo,
-            new InstanceExecutionContextScope(classInstance, Parent.ClassType),
+            _executionContext,
             Resource.TestInitializeWasCancelled,
-            Resource.TestInitializeTimedOut);
+            Resource.TestInitializeTimedOut,
+            timeoutTokenSource is null
+                ? null
+                : (timeoutTokenSource, TimeoutInfo.Timeout)).ConfigureAwait(false);
+
+        return result;
     }
 
-    private TestFailedException? InvokeCleanupMethod(MethodInfo methodInfo, object classInstance, int remainingCleanupCount)
+    private async Task<TestFailedException?> InvokeGlobalInitializeMethodAsync(MethodInfo methodInfo, TimeoutInfo? timeoutInfo, CancellationTokenSource? timeoutTokenSource)
+    {
+        TestFailedException? result = await FixtureMethodRunner.RunWithTimeoutAndCancellationAsync(
+            async () =>
+            {
+#if NETFRAMEWORK
+                CallContext.HostContext = _hostContext;
+#endif
+
+                Task? task = methodInfo.GetInvokeResultAsync(null, [TestContext]);
+                if (task is not null)
+                {
+                    await task.ConfigureAwait(false);
+                }
+
+                _executionContext = ExecutionContext.Capture() ?? _executionContext;
+#if NETFRAMEWORK
+                _hostContext = CallContext.HostContext;
+#endif
+            },
+            TestContext!.Context.CancellationTokenSource,
+            timeoutInfo: timeoutInfo,
+            methodInfo,
+            _executionContext,
+            Resource.TestInitializeWasCancelled,
+            Resource.TestInitializeTimedOut,
+            timeoutTokenSource is null
+                ? null
+                : (timeoutTokenSource, TimeoutInfo.Timeout)).ConfigureAwait(false);
+
+        return result;
+    }
+
+    private async Task<TestFailedException?> InvokeCleanupMethodAsync(MethodInfo methodInfo, object classInstance, CancellationTokenSource? timeoutTokenSource)
     {
         TimeoutInfo? timeout = null;
         if (Parent.TestCleanupMethodTimeoutMilliseconds.TryGetValue(methodInfo, out TimeoutInfo localTimeout))
@@ -682,14 +989,68 @@ public class TestMethodInfo : ITestMethod
             timeout = localTimeout;
         }
 
-        return FixtureMethodRunner.RunWithTimeoutAndCancellation(
-            () => methodInfo.InvokeAsSynchronousTask(classInstance, null),
-            TestMethodOptions.TestContext!.Context.CancellationTokenSource,
+        TestFailedException? result = await FixtureMethodRunner.RunWithTimeoutAndCancellationAsync(
+            async () =>
+            {
+#if NETFRAMEWORK
+                CallContext.HostContext = _hostContext;
+#endif
+
+                Task? task = methodInfo.GetInvokeResultAsync(classInstance, null);
+                if (task is not null)
+                {
+                    await task.ConfigureAwait(false);
+                }
+
+                _executionContext = ExecutionContext.Capture() ?? _executionContext;
+#if NETFRAMEWORK
+                _hostContext = CallContext.HostContext;
+#endif
+            },
+            TestContext!.Context.CancellationTokenSource,
             timeout,
             methodInfo,
-            new InstanceExecutionContextScope(classInstance, Parent.ClassType, remainingCleanupCount),
+            _executionContext,
             Resource.TestCleanupWasCancelled,
-            Resource.TestCleanupTimedOut);
+            Resource.TestCleanupTimedOut,
+            timeoutTokenSource is null
+                ? null
+                : (timeoutTokenSource, TimeoutInfo.Timeout)).ConfigureAwait(false);
+
+        return result;
+    }
+
+    private async Task<TestFailedException?> InvokeGlobalCleanupMethodAsync(MethodInfo methodInfo, TimeoutInfo? timeoutInfo, CancellationTokenSource? timeoutTokenSource)
+    {
+        TestFailedException? result = await FixtureMethodRunner.RunWithTimeoutAndCancellationAsync(
+            async () =>
+            {
+#if NETFRAMEWORK
+                CallContext.HostContext = _hostContext;
+#endif
+
+                Task? task = methodInfo.GetInvokeResultAsync(null, [TestContext]);
+                if (task is not null)
+                {
+                    await task.ConfigureAwait(false);
+                }
+
+                _executionContext = ExecutionContext.Capture() ?? _executionContext;
+#if NETFRAMEWORK
+                _hostContext = CallContext.HostContext;
+#endif
+            },
+            TestContext!.Context.CancellationTokenSource,
+            timeoutInfo: timeoutInfo,
+            methodInfo,
+            _executionContext,
+            Resource.TestCleanupWasCancelled,
+            Resource.TestCleanupTimedOut,
+            timeoutTokenSource is null
+                ? null
+                : (timeoutTokenSource, TimeoutInfo.Timeout)).ConfigureAwait(false);
+
+        return result;
     }
 
     /// <summary>
@@ -714,7 +1075,7 @@ public class TestMethodInfo : ITestMethod
         {
             if (Parent.TestContextProperty != null && Parent.TestContextProperty.CanWrite)
             {
-                Parent.TestContextProperty.SetValue(classInstance, TestMethodOptions.TestContext);
+                Parent.TestContextProperty.SetValue(classInstance, TestContext);
             }
 
             return true;
@@ -730,7 +1091,7 @@ public class TestMethodInfo : ITestMethod
 
             result.Outcome = UTF.UnitTestOutcome.Failed;
             StackTraceInformation? stackTraceInfo = realException.GetStackTraceInformation();
-            result.TestFailureException = new TestFailedException(ObjectModelUnitTestOutcome.Failed, errorMessage, stackTraceInfo);
+            result.TestFailureException = new TestFailedException(UTFUnitTestOutcome.Failed, errorMessage, stackTraceInfo);
         }
 
         return false;
@@ -752,7 +1113,7 @@ public class TestMethodInfo : ITestMethod
         object? classInstance = null;
         try
         {
-            classInstance = Parent.Constructor.Invoke(Parent.IsParameterlessConstructor ? null : [TestMethodOptions.TestContext]);
+            classInstance = Parent.Constructor.Invoke(Parent.IsParameterlessConstructor ? null : [TestContext]);
         }
         catch (Exception ex)
         {
@@ -773,18 +1134,27 @@ public class TestMethodInfo : ITestMethod
             // In most cases, exception will be TargetInvocationException with real exception wrapped
             // in the InnerException; or user code throws an exception.
             // It also seems that in rare cases the ex can be null.
-            Exception actualException = ex.InnerException ?? ex;
-            string exceptionMessage = actualException.GetFormattedExceptionMessage();
-            StackTraceInformation? stackTraceInfo = actualException.GetStackTraceInformation();
+            Exception realException = ex.GetRealException();
 
-            string errorMessage = string.Format(
-                CultureInfo.CurrentCulture,
-                Resource.UTA_InstanceCreationError,
-                TestClassName,
-                exceptionMessage);
+            if (realException.IsOperationCanceledExceptionFromToken(TestContext!.Context.CancellationTokenSource.Token))
+            {
+                result.Outcome = UTF.UnitTestOutcome.Timeout;
+                result.TestFailureException = new TestFailedException(UTFUnitTestOutcome.Timeout, string.Format(CultureInfo.CurrentCulture, Resource.Execution_Test_Timeout, TestMethodName, TimeoutInfo.Timeout));
+            }
+            else
+            {
+                string exceptionMessage = realException.GetFormattedExceptionMessage();
+                StackTraceInformation? stackTraceInfo = realException.GetStackTraceInformation();
 
-            result.Outcome = UTF.UnitTestOutcome.Failed;
-            result.TestFailureException = new TestFailedException(ObjectModelUnitTestOutcome.Failed, errorMessage, stackTraceInfo);
+                string errorMessage = string.Format(
+                    CultureInfo.CurrentCulture,
+                    Resource.UTA_InstanceCreationError,
+                    TestClassName,
+                    exceptionMessage);
+
+                result.Outcome = UTF.UnitTestOutcome.Failed;
+                result.TestFailureException = new TestFailedException(UTFUnitTestOutcome.Failed, errorMessage, stackTraceInfo);
+            }
         }
 
         return classInstance;
@@ -796,31 +1166,31 @@ public class TestMethodInfo : ITestMethod
     /// <param name="arguments">The arguments to be passed.</param>
     /// <returns>The result of execution.</returns>
     [SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "Requirement is to handle all kinds of user exceptions and message appropriately.")]
-    private TestResult ExecuteInternalWithTimeout(object?[]? arguments)
+    private async Task<TestResult> ExecuteInternalWithTimeoutAsync(object?[]? arguments)
     {
         DebugEx.Assert(IsTimeoutSet, "Timeout should be set");
 
-        if (TestMethodOptions.TimeoutInfo.CooperativeCancellation)
+        if (TimeoutInfo.CooperativeCancellation)
         {
             CancellationTokenSource? timeoutTokenSource = null;
             try
             {
-                timeoutTokenSource = new(TestMethodOptions.TimeoutInfo.Timeout);
-                timeoutTokenSource.Token.Register(TestMethodOptions.TestContext!.Context.CancellationTokenSource.Cancel);
+                timeoutTokenSource = new(TimeoutInfo.Timeout);
+                timeoutTokenSource.Token.Register(TestContext!.Context.CancellationTokenSource.Cancel);
                 if (timeoutTokenSource.Token.IsCancellationRequested)
                 {
                     return new()
                     {
                         Outcome = UTF.UnitTestOutcome.Timeout,
                         TestFailureException = new TestFailedException(
-                            ObjectModelUnitTestOutcome.Timeout,
-                            string.Format(CultureInfo.CurrentCulture, Resource.Execution_Test_Timeout, TestMethodName)),
+                            UTFUnitTestOutcome.Timeout,
+                            string.Format(CultureInfo.CurrentCulture, Resource.Execution_Test_Timeout, TestMethodName, TimeoutInfo.Timeout)),
                     };
                 }
 
                 try
                 {
-                    return ExecuteInternal(arguments);
+                    return await ExecuteInternalAsync(arguments, timeoutTokenSource).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -830,9 +1200,9 @@ public class TestMethodInfo : ITestMethod
                     {
                         Outcome = UTF.UnitTestOutcome.Timeout,
                         TestFailureException = new TestFailedException(
-                            ObjectModelUnitTestOutcome.Timeout,
+                            UTFUnitTestOutcome.Timeout,
                             timeoutTokenSource.Token.IsCancellationRequested
-                                ? string.Format(CultureInfo.CurrentCulture, Resource.Execution_Test_Timeout, TestMethodName)
+                                ? string.Format(CultureInfo.CurrentCulture, Resource.Execution_Test_Timeout, TestMethodName, TimeoutInfo.Timeout)
                                 : string.Format(CultureInfo.CurrentCulture, Resource.Execution_Test_Cancelled, TestMethodName)),
                     };
                 }
@@ -840,26 +1210,14 @@ public class TestMethodInfo : ITestMethod
             finally
             {
                 timeoutTokenSource?.Dispose();
+                timeoutTokenSource = null;
             }
         }
 
         TestResult? result = null;
         Exception? failure = null;
 
-        void ExecuteAsyncAction()
-        {
-            try
-            {
-                result = ExecuteInternal(arguments);
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
-        }
-
-        CancellationToken cancelToken = TestMethodOptions.TestContext!.Context.CancellationTokenSource.Token;
-        if (PlatformServiceProvider.Instance.ThreadOperations.Execute(ExecuteAsyncAction, TestMethodOptions.TimeoutInfo.Timeout, cancelToken))
+        if (PlatformServiceProvider.Instance.ThreadOperations.Execute(ExecuteAsyncAction, TimeoutInfo.Timeout, TestContext!.Context.CancellationTokenSource.Token))
         {
             if (failure != null)
             {
@@ -867,30 +1225,50 @@ public class TestMethodInfo : ITestMethod
             }
 
             DebugEx.Assert(result is not null, "result is not null");
-
-            // It's possible that some failures happened and that the cleanup wasn't executed, so we need to run it here.
-            // The method already checks if the cleanup was already executed.
-            RunTestCleanupMethod(result);
             return result;
         }
 
         // Timed out or canceled
-        string errorMessage = string.Format(CultureInfo.CurrentCulture, Resource.Execution_Test_Timeout, TestMethodName);
-        if (TestMethodOptions.TestContext.Context.CancellationTokenSource.IsCancellationRequested)
+        string errorMessage = string.Format(CultureInfo.CurrentCulture, Resource.Execution_Test_Timeout, TestMethodName, TimeoutInfo.Timeout);
+        if (TestContext.Context.CancellationTokenSource.IsCancellationRequested)
         {
             errorMessage = string.Format(CultureInfo.CurrentCulture, Resource.Execution_Test_Cancelled, TestMethodName);
         }
         else
         {
             // Cancel the token source as test has timed out
-            TestMethodOptions.TestContext.Context.CancellationTokenSource.Cancel();
+            await TestContext.Context.CancellationTokenSource.CancelAsync().ConfigureAwait(false);
         }
 
-        TestResult timeoutResult = new() { Outcome = UTF.UnitTestOutcome.Timeout, TestFailureException = new TestFailedException(ObjectModelUnitTestOutcome.Timeout, errorMessage) };
+        TestResult timeoutResult = new() { Outcome = UTF.UnitTestOutcome.Timeout, TestFailureException = new TestFailedException(UTFUnitTestOutcome.Timeout, errorMessage) };
+
+        // TODO: execution context propagation here may still not be accurate.
+        // if test init was successfully executed by ExecuteAsyncAction, but then the test itself timed out or cancelled,
+        // then at this point we will run the cleanup on an execution context that doesn't have any state set by the test initialize.
 
         // We don't know when the cancellation happened so it's possible that the cleanup wasn't executed, so we need to run it here.
         // The method already checks if the cleanup was already executed.
-        RunTestCleanupMethod(timeoutResult);
+        await RunTestCleanupMethodAsync(timeoutResult, null).ConfigureAwait(false);
         return timeoutResult;
+
+        // Local functions
+        void ExecuteAsyncAction()
+        {
+            try
+            {
+                // TODO: Avoid blocking.
+                // This used to always happen, but now is moved to the code path where there is a Timeout on the test method.
+                // The GetAwaiter().GetResult() call here can be a source of deadlocks, especially for UWP/WinUI.
+                // When the test method has `await`s with ConfigureAwait(true) (which is the default), the continuation is
+                // dispatched back to the SynchronizationContext which offloads the work to the UI thread.
+                // However, the GetAwaiter().GetResult() here will block the current thread which is also the UI thread.
+                // So, the continuations will not be able, thus this task never completes.
+                result = ExecuteInternalAsync(arguments, null).GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        }
     }
 }
